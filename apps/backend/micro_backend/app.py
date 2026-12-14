@@ -1,0 +1,211 @@
+"""Compose the product backend: Agent Profile -> engine configuration -> upstream FastAPI app + gateway.
+
+The gateway is a thin ASGI wrapper (adapter): it answers the product-only endpoints
+(/v1/capabilities, /v1/profile*), enforces module switches and the optional API token,
+and passes everything else to the upstream app unchanged.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+import os
+from pathlib import Path
+
+from . import __version__, paths
+
+log = logging.getLogger("micro_backend")
+
+ACTIVE_FILE = "active-profile"
+# route prefix -> profile module that must be on
+MODULE_ROUTES = [
+    ("/v1/workspaces", "workspace"),
+    ("/v1/mcp", "mcp"),
+    ("/v1/memory", "memory"),
+    ("/v1/skills", "skills"),
+    ("/v1/sessions", "sessions"),
+]
+
+
+def _manifest(root: Path) -> dict:
+    for p in (root / "upstream" / "manifest.json", root / "manifest.json"):
+        if p.is_file():
+            return json.loads(p.read_text(encoding="utf-8"))
+    return {}
+
+
+def find_profile(ref: str | None, data: Path):
+    import micro_profile as mp
+
+    ref = (ref or "").strip() or _read_active(data) or os.environ.get("MICRO_PROFILE", "").strip() or "general"
+    candidate = Path(ref).expanduser()
+    if candidate.exists():
+        return mp.load(candidate)
+    for d in paths.profiles_dirs(data):
+        if (d / ref / mp.PROFILE_FILE).is_file():
+            return mp.load(d / ref)
+    raise mp.ProfileError(f"unknown profile: {ref}")
+
+
+def list_profiles(data: Path) -> list[dict]:
+    import micro_profile as mp
+
+    seen, out = set(), []
+    for d in paths.profiles_dirs(data):
+        if not d.is_dir():
+            continue
+        for sub in sorted(d.iterdir()):
+            if sub.name in seen or not (sub / mp.PROFILE_FILE).is_file():
+                continue
+            seen.add(sub.name)
+            try:
+                p = mp.load(sub)
+                out.append({"id": p.id, "name": p.data.get("name"), "description": p.data.get("description", ""),
+                            "source": "user" if d == data / "profiles" else "bundled", "valid": True})
+            except mp.ProfileError as exc:
+                out.append({"id": sub.name, "name": sub.name, "source": "user", "valid": False, "error": str(exc)[:300]})
+    return out
+
+
+def _read_active(data: Path) -> str | None:
+    f = data / ACTIVE_FILE
+    return f.read_text(encoding="utf-8").strip() or None if f.is_file() else None
+
+
+def configure(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None) -> dict:
+    """Apply the active profile to the process environment before the engine is imported."""
+    root = paths.ensure_import_paths()
+    data = paths.data_dir(data_dir)
+    os.environ["CHAI_DATA_DIR"] = str(data)
+    profile = find_profile(profile_ref, data)
+    import micro_profile as mp
+
+    env = mp.to_env(profile, data)
+    os.environ.update(env)
+    if web_dir is not None:
+        os.environ["CHAI_WEB_DIR"] = web_dir
+    elif not os.environ.get("CHAI_WEB_DIR"):
+        os.environ["CHAI_WEB_DIR"] = str(root / "apps" / "web" / "dist")
+    for w in profile.warnings:
+        log.warning("profile %s: %s", profile.id, w)
+    return {"root": root, "data": data, "profile": profile, "env": env}
+
+
+class Gateway:
+    def __init__(self, inner, *, ctx: dict):
+        self.inner = inner
+        self.ctx = ctx
+        self.profile = ctx["profile"]
+        self.token = os.environ.get("MICRO_API_TOKEN", "").strip()
+
+    # ------------------------------------------------------------------ helpers
+    async def _send(self, send, status: int, body, ctype="application/json", headers=()):
+        raw = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        await send({"type": "http.response.start", "status": status,
+                    "headers": [(b"content-type", ctype.encode()), (b"content-length", str(len(raw)).encode()),
+                                *headers]})
+        await send({"type": "http.response.body", "body": raw})
+
+    def capabilities(self) -> dict:
+        import micro_profile as mp
+        from contract import CONTRACT_VERSION
+
+        man = _manifest(self.ctx["root"]).get("selected_engine", {})
+        caps = mp.capabilities()
+        return {"contract_version": CONTRACT_VERSION, "product_version": __version__,
+                "engine": {"name": man.get("name", "CHAI"), "source_commit_sha": man.get("source_commit_sha", ""),
+                           "version": man.get("source_version", "")},
+                "modules": caps["modules"], "mcp_transports": caps["mcp_transports"],
+                "unsupported": caps["unsupported"], "active_profile": self.profile.id,
+                "profile_modules": self.profile.modules()}
+
+    def _authorized(self, scope) -> bool:
+        if not self.token:
+            return True
+        for k, v in scope.get("headers") or []:
+            if k == b"authorization":
+                return hmac.compare_digest(v.decode(errors="ignore"), f"Bearer {self.token}")
+        return False
+
+    async def _read_body(self, receive) -> bytes:
+        chunks = []
+        while True:
+            msg = await receive()
+            chunks.append(msg.get("body", b""))
+            if not msg.get("more_body"):
+                return b"".join(chunks)
+
+    # ------------------------------------------------------------------ ASGI
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        path, method = scope["path"], scope["method"]
+        if path.startswith("/v1/") and not self._authorized(scope):
+            return await self._send(send, 401, {"detail": "missing or invalid API token"},
+                                    headers=[(b"www-authenticate", b"Bearer")])
+        mods = self.profile.modules()
+        sec = self.profile.data.get("security") or {}
+
+        if path == "/v1/capabilities" and method == "GET":
+            return await self._send(send, 200, self.capabilities())
+        if path == "/v1/profile" and method == "GET":
+            return await self._send(send, 200, {**self.profile.data, "_warnings": self.profile.warnings})
+        if path == "/v1/profiles" and method == "GET":
+            return await self._send(send, 200, {"active": self.profile.id, "profiles": list_profiles(self.ctx["data"])})
+        if path == "/v1/profile/select" and method == "POST":
+            return await self._select(receive, send)
+        if path == "/v1/profile/import" and method == "POST":
+            return await self._import(receive, send)
+        if path.startswith("/v1/profile/export/") and method == "GET":
+            return await self._export(path.rsplit("/", 1)[-1], send)
+
+        for prefix, module in MODULE_ROUTES:
+            if (path == prefix or path.startswith(prefix + "/")) and not mods.get(module, False):
+                return await self._send(send, 403, {"detail": f"module '{module}' is disabled by the active profile",
+                                                    "profile": self.profile.id})
+        if "/files" in path and path.startswith("/v1/threads/") and not mods.get("artifacts"):
+            return await self._send(send, 403, {"detail": "module 'artifacts' is disabled by the active profile"})
+        if path == "/v1/settings" and method in ("PUT", "POST") and sec.get("allow_settings_edit") is False:
+            return await self._send(send, 403, {"detail": "settings are locked by the active profile"})
+        return await self.inner(scope, receive, send)
+
+    async def _select(self, receive, send):
+        import micro_profile as mp
+
+        try:
+            ref = json.loads(await self._read_body(receive) or b"{}").get("id", "")
+            p = find_profile(ref, self.ctx["data"])
+        except (ValueError, mp.ProfileError) as exc:
+            return await self._send(send, 400, {"detail": str(exc)[:400]})
+        (self.ctx["data"] / ACTIVE_FILE).write_text(p.id, encoding="utf-8")
+        return await self._send(send, 200, {"selected": p.id, "restart_required": p.id != self.profile.id})
+
+    async def _import(self, receive, send):
+        import micro_profile as mp
+
+        blob = await self._read_body(receive)
+        if len(blob) > 2_000_000:
+            return await self._send(send, 413, {"detail": "profile archive too large"})
+        try:
+            p = mp.import_zip(blob, self.ctx["data"] / "profiles")
+        except Exception as exc:  # noqa: BLE001 - reported to the caller, nothing is written on failure paths
+            return await self._send(send, 400, {"detail": f"{type(exc).__name__}: {str(exc)[:300]}"})
+        return await self._send(send, 200, {"imported": p.id, "warnings": p.warnings})
+
+    async def _export(self, pid: str, send):
+        import micro_profile as mp
+
+        try:
+            p = find_profile(pid, self.ctx["data"])
+            blob = mp.export_zip(p.root)
+        except mp.ProfileError as exc:
+            return await self._send(send, 404, {"detail": str(exc)[:300]})
+        return await self._send(send, 200, blob, "application/zip",
+                                headers=[(b"content-disposition", f'attachment; filename="{p.id}.profile.zip"'.encode())])
+
+
+def build(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None):
+    ctx = configure(profile_ref, data_dir, web_dir)
+    from chai_host.app import create_app  # imported only after the profile env is applied
+
+    return Gateway(create_app(), ctx=ctx), ctx

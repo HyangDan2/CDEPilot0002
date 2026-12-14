@@ -8,7 +8,7 @@ This is NOT an agent loop. It is a LangChain ``AgentMiddleware`` attached to the
    model that hallucinates a hidden built-in like ``execute``) with an error ``ToolMessage``.
 
 Planning, tool selection and re-planning stay with Deep Agents / LangGraph.
-Patterns are ``fnmatch`` globs (e.g. ``calc``, ``read_*``, ``mcpilot_*``).
+Patterns are ``fnmatch`` globs (e.g. ``calc``, ``read_*``, ``mcpilot_*``); ``!name`` denies and wins.
 """
 
 from __future__ import annotations
@@ -20,9 +20,12 @@ from langchain_core.messages import ToolMessage
 
 
 def allowlisted(name: str, patterns: tuple[str, ...] | None) -> bool:
+    """True if ``name`` matches an allow pattern and no ``!deny`` pattern (deny always wins)."""
     if patterns is None:
         return True
-    return any(fnmatchcase(name, pattern) for pattern in patterns)
+    if any(p.startswith("!") and fnmatchcase(name, p[1:]) for p in patterns):
+        return False
+    return any(fnmatchcase(name, p) for p in patterns if not p.startswith("!"))
 
 
 def _tool_name(tool) -> str:

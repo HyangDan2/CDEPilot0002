@@ -104,10 +104,10 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
      out = text
 diff --git b/micro_policy.py b/micro_policy.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee73e2e2d4b7e2dcd69ee27a33b1f247c83d6155
+index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821a01d24cb
 --- /dev/null
 +++ b/micro_policy.py
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,67 @@
 +"""[CDEPilot0002 local addition MA-P04] Runtime Tool Allowlist enforcement.
 +
 +This is NOT an agent loop. It is a LangChain ``AgentMiddleware`` attached to the upstream
@@ -118,7 +118,7 @@ index 0000000000000000000000000000000000000000..ee73e2e2d4b7e2dcd69ee27a33b1f247
 +   model that hallucinates a hidden built-in like ``execute``) with an error ``ToolMessage``.
 +
 +Planning, tool selection and re-planning stay with Deep Agents / LangGraph.
-+Patterns are ``fnmatch`` globs (e.g. ``calc``, ``read_*``, ``mcpilot_*``).
++Patterns are ``fnmatch`` globs (e.g. ``calc``, ``read_*``, ``mcpilot_*``); ``!name`` denies and wins.
 +"""
 +
 +from __future__ import annotations
@@ -130,9 +130,12 @@ index 0000000000000000000000000000000000000000..ee73e2e2d4b7e2dcd69ee27a33b1f247
 +
 +
 +def allowlisted(name: str, patterns: tuple[str, ...] | None) -> bool:
++    """True if ``name`` matches an allow pattern and no ``!deny`` pattern (deny always wins)."""
 +    if patterns is None:
 +        return True
-+    return any(fnmatchcase(name, pattern) for pattern in patterns)
++    if any(p.startswith("!") and fnmatchcase(name, p[1:]) for p in patterns):
++        return False
++    return any(fnmatchcase(name, p) for p in patterns if not p.startswith("!"))
 +
 +
 +def _tool_name(tool) -> str:
