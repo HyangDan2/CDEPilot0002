@@ -12,6 +12,7 @@ sleep 1.5
 run() { docker run --rm --network host -v "$B:/opt/micro-agent:ro" -e MICRO_DATA_DIR=/tmp/micro \
   -e NVIDIA_BASE_URL="http://127.0.0.1:$PORT/v1" -e NVIDIA_MODEL=mock-model -e NVIDIA_API_KEY=test-not-a-secret \
   "$IMG" "$@" 2>&1; }
+docker pull -q "$IMG" >/dev/null   # keep pull output out of the recorded checks
 TOOLS=$(run sh -c 'command -v python3 python node npm gcc || true')
 INFO=$(run /opt/micro-agent/micro-agent info)
 CALL=$(run /opt/micro-agent/micro-agent run 'CALL word_count {"text":"a b c"}')
