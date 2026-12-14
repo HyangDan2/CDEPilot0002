@@ -34,6 +34,7 @@ jobs:
         env: { TOKEN: "${{ github.token }}" }
         run: |
           git init -q --object-format=sha256 .
+          git config core.autocrlf false
           git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git fetch -q --depth 1 origin "${GITHUB_SHA}"
@@ -96,6 +97,7 @@ jobs:
         env: { TOKEN: "${{ github.token }}" }
         run: |
           git init -q --object-format=sha256 .
+          git config core.autocrlf false
           git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git fetch -q --depth 1 origin "${GITHUB_SHA}"
@@ -142,6 +144,7 @@ jobs:
         env: { TOKEN: "${{ github.token }}" }
         run: |
           git init -q --object-format=sha256 .
+          git config core.autocrlf false
           git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git fetch -q --depth 1 origin "${GITHUB_SHA}"
