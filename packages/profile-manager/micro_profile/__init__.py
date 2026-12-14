@@ -200,7 +200,8 @@ def mcp_servers(profile: Profile, environ: dict) -> dict:
             cfg[k] = val
         args = [_subst(a, environ, profile.root) for a in srv.get("args") or []]
         ok = ok and None not in args
-        cfg["args"] = args
+        if srv["transport"] == "stdio":
+            cfg["args"] = args
         for section in ("env", "headers"):
             if srv.get(section):
                 vals = {k: _subst(v, environ, profile.root) for k, v in srv[section].items()}

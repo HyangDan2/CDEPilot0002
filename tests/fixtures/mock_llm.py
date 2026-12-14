@@ -6,6 +6,7 @@ scripts driven by the last user message:
   CALL <tool> <json-args>   -> one tool call, then final "RESULT: <tool output>"
   LOOP <tool> <json-args>   -> calls the tool on every turn (exercises the step limit)
   SLOW <n>                  -> streams n chunks 0.2s apart (exercises cancel)
+  FAIL                      -> HTTP 400 from the provider (exercises error path)
   anything else             -> streams "ECHO: <text>"
 
 Every request is appended (path, model, tool names, last user text) to $MOCK_LLM_LOG if set.
@@ -65,6 +66,8 @@ def plan(payload: dict) -> dict:
         if head == "CALL" and result is not None:
             return {"text": f"RESULT: {result[:400]}"}
         return {"tool": words[1], "args": args}
+    if head == "FAIL":
+        return {"fail": True}
     if head == "SLOW":
         n = int(words[1]) if len(words) > 1 and words[1].isdigit() else 50
         return {"text": "".join(f"tick{i} " for i in range(n)), "delay": 0.2, "chunk": 6}
@@ -116,6 +119,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _chat(self, payload: dict):
         p = plan(payload)
+        if p.get("fail"):
+            return self._json({"error": {"message": "mock upstream failure", "type": "invalid_request_error"}}, 400)
         if (payload.get("response_format") or {}).get("type") in ("json_object", "json_schema"):
             p = {"text": json.dumps({"memory": []})}
         cid = "chatcmpl-" + uuid.uuid4().hex[:10]
