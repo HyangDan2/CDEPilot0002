@@ -147,6 +147,7 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 | 제한 | 실제 화면 검증(QA-11 화면, PKG-09~11)은 PO UAT로 이관. 이 환경에서 브라우저 자동화 설치가 허용되지 않음 |
 | 제한 | MCPilot0001이 비공개 저장소라 MCP 상호운용 테스트는 로컬에서만 실행되고 CI에서는 건너뜀 |
 | 제한 | macOS 배포는 조건부 범위라 만들지 않음 |
+| 제한 | 이 개발 환경에서 Git 태그 푸시가 거부되어 RC 태그는 아직 없음. Draft Release는 커밋 기준으로 생성됨 |
 | Low | 업스트림 B0.3 S01 검사는 저장소 밖 데이터가 필요해 원본과 포팅 엔진 모두 실행 불가 |
 
 ## 8. PO UAT 체크리스트
@@ -189,7 +190,7 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 9. **단독 자원 측정:** 시작 0.89초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.27초(mock), 성공 10/10 (4장).
 10. **업스트림 비교:** 같은 조건 환경이 없어 생략(선택 항목).
 11. **독립·오프라인 배포:** PKG-01~08 PASS (6장).
-12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.1` (공개 전환하지 않음). 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
+12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.1` (prerelease, 공개 전환하지 않음). 이 개발 환경에서는 태그 푸시가 거부되어, Draft는 beta 커밋을 대상으로 release-rc 워크플로가 만들었습니다. Git 태그 `v1.0.0-rc.1`은 PO가 Draft를 게시할 때 그 커밋에 생성됩니다. 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
 13. **잔여 결함·미검증:** 결함 0. 미검증은 Live 검증(BLOCKED)과 실화면 항목(Deferred) (7장).
 14. **Physical UAT Deferred:** PKG-09→UAT-01, PKG-10→UAT-13, PKG-11→UAT-14 (6장).
 15. **PO UAT 절차:** 8장. Live 검증 마무리는 9장.
