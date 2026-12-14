@@ -5,6 +5,7 @@ __pycache__/
 node_modules/
 dist/
 build/
+!apps/desktop/build/
 !apps/desktop/src-tauri/dist/
 target/
 *.egg-info/
