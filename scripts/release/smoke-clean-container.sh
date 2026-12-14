@@ -15,7 +15,7 @@ run() { docker run --rm --network host -v "$B:/opt/micro-agent:ro" -e MICRO_DATA
 TOOLS=$(run sh -c 'command -v python3 python node npm gcc || true')
 INFO=$(run /opt/micro-agent/micro-agent info)
 CALL=$(run /opt/micro-agent/micro-agent run 'CALL word_count {"text":"a b c"}')
-SERVE=$(run sh -c '/opt/micro-agent/micro-agent serve --port 18999 >/tmp/s.log 2>&1 & for i in $(seq 1 60); do
+SERVE=$(run bash -c '/opt/micro-agent/micro-agent serve --port 18999 >/tmp/s.log 2>&1 & for i in $(seq 1 60); do
   if exec 3<>/dev/tcp/127.0.0.1/18999 2>/dev/null; then printf "GET /healthz HTTP/1.0\r\n\r\n" >&3; cat <&3; exit 0; fi; sleep 0.5; done; cat /tmp/s.log; exit 1' | tr -d '\r')
 kill "$MOCK" 2>/dev/null
 python3 - "$OUT" "$IMG" "$TOOLS" "$INFO" "$CALL" "$SERVE" <<'PY'
