@@ -1,0 +1,33 @@
+{
+  "bundle": "MicroAgent-1.0.0-rc.1-offline.zip",
+  "sha256": "332d0f0811d0d6a9864feff846da90d3b9d18896f0dab49a0bfea361a11618ff",
+  "checks": {
+    "network_isolated": {
+      "pass": true,
+      "detail": "no route / no DNS"
+    },
+    "bundle_layout": {
+      "pass": true,
+      "detail": "INSTALL-OFFLINE.md npm-cache source web wheelhouse "
+    },
+    "wheelhouse_install": {
+      "pass": true,
+      "detail": "87 packages"
+    },
+    "npm_offline_build": {
+      "pass": true,
+      "detail": "apps/web built offline"
+    },
+    "web_no_external_loads": {
+      "pass": true,
+      "detail": "no CDN, remote font, script or fetch to an external host"
+    },
+    "offline_runtime_run": {
+      "pass": true,
+      "detail": "RESULT: 6*7 = 42"
+    }
+  },
+  "passed": true,
+  "note": "scripted mock provider on loopback; not a live provider",
+  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+}
