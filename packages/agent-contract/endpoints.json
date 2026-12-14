@@ -1,0 +1,23 @@
+{
+  "contract_version": "1.0.0",
+  "transport": "HTTP JSON + SSE (text/event-stream, `event:` = type, `data:` = StreamEvent JSON)",
+  "endpoints": [
+    {"method": "GET", "path": "/healthz", "response": "object"},
+    {"method": "GET", "path": "/v1/capabilities", "response": "Capability"},
+    {"method": "GET", "path": "/v1/profile", "response": "AgentProfile"},
+    {"method": "GET", "path": "/v1/providers", "response": "ProviderSettings"},
+    {"method": "GET", "path": "/v1/settings", "response": "object"},
+    {"method": "PUT", "path": "/v1/settings", "request": "object", "response": "object"},
+    {"method": "GET", "path": "/v1/tools", "response": "object"},
+    {"method": "GET", "path": "/v1/mcp", "response": "object", "module": "mcp"},
+    {"method": "PUT", "path": "/v1/mcp/servers/{name}", "request": "McpServer", "response": "object", "module": "mcp"},
+    {"method": "DELETE", "path": "/v1/mcp/servers/{name}", "response": "object", "module": "mcp"},
+    {"method": "GET", "path": "/v1/sessions", "response": "SessionList", "module": "sessions"},
+    {"method": "GET", "path": "/v1/threads/{thread_id}", "response": "ThreadState", "module": "sessions"},
+    {"method": "GET", "path": "/v1/threads/{thread_id}/files", "response": "ArtifactList", "module": "artifacts"},
+    {"method": "GET", "path": "/v1/threads/{thread_id}/files/{path}", "response": "binary", "module": "artifacts"},
+    {"method": "POST", "path": "/v1/runs", "request": "AgentRun", "response": "StreamEvent[] (SSE)"},
+    {"method": "POST", "path": "/v1/threads/{thread_id}/resume", "request": "ResumeRequest", "response": "StreamEvent[] (SSE)"},
+    {"method": "POST", "path": "/v1/threads/{thread_id}/cancel", "response": "Cancellation"}
+  ]
+}

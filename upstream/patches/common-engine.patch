@@ -1,0 +1,191 @@
+diff --git a/agent.py b/agent.py
+index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..c05cfa154b2b8e42be30b7ce33396b61be19c78e 100644
+--- a/agent.py
++++ b/agent.py
+@@ -30,6 +30,7 @@ from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, ProviderProfile, Settings,
+                      workspace_memory_sources)
+ from .mcp import gate_names, load_mcp_tools_status, merge_tools, tools_of_server
+ from .mcp_scope import McpOverrideStore, approval_servers, policy_of, resolve, schema_hash, scoped_view
++from .micro_policy import allowlisted  # [MA-P04]
+ from .model import build_chat_model
+ from .recall import RecallIndex
+ from .sessions import SessionStore
+@@ -246,6 +247,13 @@ class HostRuntime:
+             interrupt_on[name] = {"allowed_decisions": allowed}
+ 
+         middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
++        if self.settings.tool_allowlist is not None:
++            # [CDEPilot0002 patch MA-P04] Profile Tool Allowlist는 런타임에서 강제한다(모델 노출 + 실행 모두).
++            from .micro_policy import ToolAllowlistMiddleware
++            tools = [t for t in tools if allowlisted(t.name, self.settings.tool_allowlist)]
++            middleware.insert(0, ToolAllowlistMiddleware(self.settings.tool_allowlist))
++            # 허용되지 않은 도구는 승인 카드 없이 즉시 거부되도록 승인 게이트에서도 뺀다.
++            interrupt_on = {k: v for k, v in interrupt_on.items() if allowlisted(k, self.settings.tool_allowlist)}
+         trigger = self.settings.summary_trigger_tokens
+         if trigger:
+             # 이름이 같은 core middleware를 그 자리에서 교체한다(중복 compaction 없음).
+@@ -253,7 +261,7 @@ class HostRuntime:
+                 model, backend=backend,
+                 trigger=("tokens", trigger), keep=("messages", self.settings.summary_keep_messages)))
+ 
+-        system_prompt = BASE_PROMPT + (WORKSPACE_PROMPT if workspace_root else "")
++        system_prompt = (self.settings.system_prompt or BASE_PROMPT) + (WORKSPACE_PROMPT if workspace_root else "")  # [MA-P05]
+         memory_sources = list(self.settings.memory_sources)
+         if workspace_id:
+             memory_sources += workspace_memory_sources()
+diff --git a/app.py b/app.py
+index 9f2e1f5520c35b164212b31c240bcf249defdf94..dd3a44b2ee98b46110c1c7b95ef03cc584240b2b 100644
+--- a/app.py
++++ b/app.py
+@@ -962,7 +962,8 @@ def create_app() -> FastAPI:
+         async def pump():
+             try:
+                 async for event in stream_run(graph, inputs=inputs, profile=profile, thread_id=thread_id,
+-                                              run_id=run_id, secrets=secrets(), on_approval=record_approval):
++                                              run_id=run_id, secrets=secrets(), on_approval=record_approval,
++                                              recursion_limit=settings.max_steps):  # [MA-P03]
+                     await handle.queue.put(event)
+                     if event["type"] == "run.end" and label == "run":
+                         await app.state.runtime.sessions.increment(thread_id)
+diff --git a/config.py b/config.py
+index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfab8758cee 100644
+--- a/config.py
++++ b/config.py
+@@ -234,6 +234,10 @@ class Settings:
+     official_only: bool = False
+     # 제품 UI가 저장한 설정 파일의 관찰 정보. 값(시크릿)은 여기 넣지 않고 적용된 키 이름만 남긴다.
+     settings_file: dict = field(default_factory=dict)
++    # [CDEPilot0002 patch MA-P01] Agent Profile이 주입하는 런타임 경계 (MICRO_* env, settings.json으로 변경 불가).
++    system_prompt: str = ""
++    tool_allowlist: tuple[str, ...] | None = None
++    max_steps: int = 40
+ 
+     def get(self, name: str | None) -> ProviderProfile:
+         """요청 provider를 그대로 해석한다. 미준비라고 다른 provider로 조용히 바뀌지 않는다 (자동 fallback 금지)."""
+@@ -419,6 +423,7 @@ def load_settings() -> Settings:
+ 
+     summary_trigger_raw = os.environ.get("CHAI_SUMMARY_TRIGGER_TOKENS", "").strip()
+     official_only = os.environ.get("CHAI_OFFICIAL_ONLY", "").strip() in ("1", "true", "yes")
++    micro = _micro_profile_env()
+ 
+     return Settings(
+         provider=active,
+@@ -449,9 +454,31 @@ def load_settings() -> Settings:
+         settings_file={"path": saved["path"], "exists": saved["exists"], "version": saved["version"],
+                        "updated_at": saved.get("updated_at"), "error": saved.get("error"),
+                        "applied_keys": sorted(applied), "stored_keys": sorted(saved["env"])},
++        **micro,
+     )
+ 
+ 
++def _micro_profile_env() -> dict:
++    """[CDEPilot0002 patch MA-P01] MICRO_* env -> Settings 경계 필드.
++
++    MICRO_SYSTEM_PROMPT_FILE  시스템 프롬프트 파일(UTF-8). 없으면 upstream BASE_PROMPT.
++    MICRO_TOOL_ALLOWLIST      쉼표 구분 fnmatch 패턴. 미설정이면 제한 없음(upstream 동작).
++    MICRO_MAX_STEPS           LangGraph recursion_limit (기본 40 = upstream stream_run 기본값).
++    """
++    prompt = ""
++    prompt_file = os.environ.get("MICRO_SYSTEM_PROMPT_FILE", "").strip()
++    if prompt_file:
++        path = Path(prompt_file).expanduser()
++        if not path.is_file():
++            raise UnknownProvider(f"MICRO_SYSTEM_PROMPT_FILE not found: {path.name}")
++        prompt = path.read_text(encoding="utf-8").strip()
++    raw_allow = os.environ.get("MICRO_TOOL_ALLOWLIST")
++    allow = None if raw_allow is None else tuple(t.strip() for t in raw_allow.split(",") if t.strip())
++    raw_steps = os.environ.get("MICRO_MAX_STEPS", "").strip()
++    steps = int(raw_steps) if raw_steps.isdigit() and int(raw_steps) > 0 else 40
++    return {"system_prompt": prompt, "tool_allowlist": allow, "max_steps": steps}
++
++
+ def redact(text: str, secrets: list[str]) -> str:
+     """예외/응답 문자열에 키가 섞이지 않도록 치환한다."""
+     out = text
+diff --git b/micro_policy.py b/micro_policy.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821a01d24cb
+--- /dev/null
++++ b/micro_policy.py
+@@ -0,0 +1,67 @@
++"""[CDEPilot0002 local addition MA-P04] Runtime Tool Allowlist enforcement.
++
++This is NOT an agent loop. It is a LangChain ``AgentMiddleware`` attached to the upstream
++``create_deep_agent()`` graph (official extension point) and only does two things:
++
++1. ``wrap_model_call``: removes non-allowlisted tools from the tool list the model sees.
++2. ``wrap_tool_call``: refuses any call to a non-allowlisted tool (defence in depth, e.g. a
++   model that hallucinates a hidden built-in like ``execute``) with an error ``ToolMessage``.
++
++Planning, tool selection and re-planning stay with Deep Agents / LangGraph.
++Patterns are ``fnmatch`` globs (e.g. ``calc``, ``read_*``, ``mcpilot_*``); ``!name`` denies and wins.
++"""
++
++from __future__ import annotations
++
++from fnmatch import fnmatchcase
++
++from langchain.agents.middleware.types import AgentMiddleware
++from langchain_core.messages import ToolMessage
++
++
++def allowlisted(name: str, patterns: tuple[str, ...] | None) -> bool:
++    """True if ``name`` matches an allow pattern and no ``!deny`` pattern (deny always wins)."""
++    if patterns is None:
++        return True
++    if any(p.startswith("!") and fnmatchcase(name, p[1:]) for p in patterns):
++        return False
++    return any(fnmatchcase(name, p) for p in patterns if not p.startswith("!"))
++
++
++def _tool_name(tool) -> str:
++    if isinstance(tool, dict):
++        return str(tool.get("name") or (tool.get("function") or {}).get("name") or "")
++    return str(getattr(tool, "name", ""))
++
++
++class ToolAllowlistMiddleware(AgentMiddleware):
++    name = "MicroToolAllowlist"
++
++    def __init__(self, patterns: tuple[str, ...]):
++        super().__init__()
++        self.patterns = tuple(patterns)
++
++    def _filter(self, request):
++        kept = [t for t in (request.tools or []) if allowlisted(_tool_name(t), self.patterns)]
++        return request.override(tools=kept)
++
++    def _denied(self, request) -> ToolMessage:
++        name = str(request.tool_call.get("name") or "")
++        return ToolMessage(content=f"Tool '{name}' is not allowed by the active Agent Profile.",
++                           name=name, tool_call_id=str(request.tool_call.get("id") or ""), status="error")
++
++    def wrap_model_call(self, request, handler):
++        return handler(self._filter(request))
++
++    async def awrap_model_call(self, request, handler):
++        return await handler(self._filter(request))
++
++    def wrap_tool_call(self, request, handler):
++        if not allowlisted(str(request.tool_call.get("name") or ""), self.patterns):
++            return self._denied(request)
++        return handler(request)
++
++    async def awrap_tool_call(self, request, handler):
++        if not allowlisted(str(request.tool_call.get("name") or ""), self.patterns):
++            return self._denied(request)
++        return await handler(request)
+diff --git a/user_settings.py b/user_settings.py
+index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..8762f17aea35f53ac4202369ec78333cbedaf506 100644
+--- a/user_settings.py
++++ b/user_settings.py
+@@ -25,6 +25,9 @@ ENV_KEY = re.compile(r"^[A-Z][A-Z0-9_]{2,47}$")
+ # UI로 바꾸면 안 되는 키: 데이터 위치(세션 소유), 공식 평가 정책, 실행 자체를 무너뜨리는 값들, 파일 경로 주입.
+ DENIED_KEYS = {"CHAI_DATA_DIR", "CHAI_SETTINGS_FILE", "CHAI_OFFICIAL_ONLY", "CHAI_DOTENV_FILE",
+                "PATH", "HOME", "PYTHONPATH"}
++# [CDEPilot0002 patch MA-P02] 런타임 권한 경계(Agent Profile·승인 게이트)는 설정 UI로 바꿀 수 없다.
++DENIED_KEYS |= {"MICRO_SYSTEM_PROMPT_FILE", "MICRO_TOOL_ALLOWLIST", "MICRO_MAX_STEPS", "MICRO_PROFILE",
++                "MICRO_PROFILE_DIR", "MICRO_MODULES", "CHAI_INTERRUPT_TOOLS", "CHAI_APPROVAL_DECISIONS"}
+ SECRET_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET")
+ # provider 이름은 env 접두어가 된다: NVIDIA / OLLAMA / CUSTOM1 ...
+ PROVIDER_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,20}$")

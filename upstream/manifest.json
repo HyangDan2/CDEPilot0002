@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "product": "CDEPilot0002 Micro Agent",
+  "work_order": "WO-MA-R10-0001 Rev.01",
+  "selected_engine": {
+    "name": "CHAI",
+    "source_repository": "HyangDan2/QBPilot0001",
+    "source_branch": "wo-chai-b03-uat-hf02",
+    "source_commit_sha": "3b0f9347131b2cc2a5ccae7eeec48a43d59de036",
+    "source_version": "v0.3.0-rc.3 (Draft release)",
+    "license": "QBPilot0001 has no LICENSE file; same owner (HyangDan2) internal reuse. Third-party: Deep Agents MIT, LangGraph MIT, LangChain MIT, MCP SDK MIT (see upstream/licenses/CHAI-THIRD-PARTY-NOTICES.md)",
+    "runtime": "deepagents.create_deep_agent (LangGraph) — consumed as pinned PyPI package, not copied"
+  },
+  "rejected_engines": [
+    {
+      "name": "HDAI",
+      "source_repository": "HyangDan2/AGPilot0017",
+      "reason": "hard filter fail: 4-process assembly (AGCore/AGTools/DTA/frontend), macOS .app only (no Windows wrapper), AGCore has no MCP client"
+    }
+  ],
+  "imported_modules": [
+    {
+      "name": "common-engine/chai_host",
+      "import_method": "vendored source + minimal patch",
+      "upstream_path": "apps/host/chai_host",
+      "pristine_path": "upstream/pristine/chai_host",
+      "local_path": "packages/common-engine/chai_host",
+      "patch_file": "upstream/patches/common-engine.patch",
+      "source_file_mapping": {
+        "__init__.py": {
+          "upstream_path": "apps/host/chai_host/__init__.py",
+          "upstream_blob_sha": "5e3326a98f26c392a2cd1fdf2addd44c59177195",
+          "status": "unmodified",
+          "patches": []
+        },
+        "__main__.py": {
+          "upstream_path": "apps/host/chai_host/__main__.py",
+          "upstream_blob_sha": "30e34faebddea73085c6b5581d42f81a6430bca0",
+          "status": "unmodified",
+          "patches": []
+        },
+        "agent.py": {
+          "upstream_path": "apps/host/chai_host/agent.py",
+          "upstream_blob_sha": "3576d63aa9d0adf9c2fb3b807491e46ea1e10d26",
+          "status": "patched",
+          "patches": [
+            "MA-P04",
+            "MA-P05"
+          ]
+        },
+        "app.py": {
+          "upstream_path": "apps/host/chai_host/app.py",
+          "upstream_blob_sha": "9f2e1f5520c35b164212b31c240bcf249defdf94",
+          "status": "patched",
+          "patches": [
+            "MA-P03"
+          ]
+        },
+        "config.py": {
+          "upstream_path": "apps/host/chai_host/config.py",
+          "upstream_blob_sha": "003c556086048a4722b1b47e29addda180725f7a",
+          "status": "patched",
+          "patches": [
+            "MA-P01"
+          ]
+        },
+        "embeddings.py": {
+          "upstream_path": "apps/host/chai_host/embeddings.py",
+          "upstream_blob_sha": "96e72697f7f475f16bf2b02d121242b182fb71d7",
+          "status": "unmodified",
+          "patches": []
+        },
+        "events.py": {
+          "upstream_path": "apps/host/chai_host/events.py",
+          "upstream_blob_sha": "41659641b6fa0139d124b2a28b0cc00ba7b8d2c6",
+          "status": "unmodified",
+          "patches": []
+        },
+        "mcp.py": {
+          "upstream_path": "apps/host/chai_host/mcp.py",
+          "upstream_blob_sha": "35af59f46ae3086c74c2163157323e4d41ac7c81",
+          "status": "unmodified",
+          "patches": []
+        },
+        "mcp_scope.py": {
+          "upstream_path": "apps/host/chai_host/mcp_scope.py",
+          "upstream_blob_sha": "399388031c142aec782fb3cf24bd061a24cc3566",
+          "status": "unmodified",
+          "patches": []
+        },
+        "model.py": {
+          "upstream_path": "apps/host/chai_host/model.py",
+          "upstream_blob_sha": "882e88707abcfe48bdebce3d3a68308bdafa51a5",
+          "status": "unmodified",
+          "patches": []
+        },
+        "recall.py": {
+          "upstream_path": "apps/host/chai_host/recall.py",
+          "upstream_blob_sha": "678abaa10be5e45b5ec09fc721752bca4bc5fcdd",
+          "status": "unmodified",
+          "patches": []
+        },
+        "sessions.py": {
+          "upstream_path": "apps/host/chai_host/sessions.py",
+          "upstream_blob_sha": "b611b1fa8d40a2499257b8fe9dee44808e4408ff",
+          "status": "unmodified",
+          "patches": []
+        },
+        "tools.py": {
+          "upstream_path": "apps/host/chai_host/tools.py",
+          "upstream_blob_sha": "11fafff419e3bd97dcfb768db0c4e8492d53e3ed",
+          "status": "unmodified",
+          "patches": []
+        },
+        "user_settings.py": {
+          "upstream_path": "apps/host/chai_host/user_settings.py",
+          "upstream_blob_sha": "d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2",
+          "status": "patched",
+          "patches": [
+            "MA-P02"
+          ]
+        },
+        "workspaces.py": {
+          "upstream_path": "apps/host/chai_host/workspaces.py",
+          "upstream_blob_sha": "28b32d90a66c101641b1a024d9beaf8833ee232c",
+          "status": "unmodified",
+          "patches": []
+        }
+      },
+      "local_additions": [
+        {
+          "path": "micro_policy.py",
+          "purpose": "Tool allowlist middleware (AC-08 runtime enforcement); used by MA-P04"
+        }
+      ]
+    }
+  ],
+  "package_dependencies": {
+    "file": "apps/backend/requirements.txt",
+    "upstream_file": "upstream/pristine/requirements.txt",
+    "upstream_blob_sha": "44a1cec8cce51d0e34a6337cce0b01b1ec7aee82",
+    "pins": {
+      "deepagents": "0.7.46",
+      "langgraph": "1.2.25",
+      "langgraph-checkpoint-sqlite": "3.1.3",
+      "langchain": "1.5.2",
+      "langchain-openai": "1.8.8",
+      "langchain-ollama": "1.2.0",
+      "langchain-mcp-adapters": "0.3.2",
+      "mcp": "1.30.0",
+      "fastapi": "0.165.2",
+      "uvicorn": "0.56.0"
+    }
+  },
+  "patch_inventory": [
+    {
+      "id": "MA-P01",
+      "file": "config.py",
+      "purpose": "Agent Profile env (MICRO_SYSTEM_PROMPT_FILE, MICRO_TOOL_ALLOWLIST, MICRO_MAX_STEPS) -> Settings"
+    },
+    {
+      "id": "MA-P02",
+      "file": "user_settings.py",
+      "purpose": "settings UI cannot override profile / approval-gate keys"
+    },
+    {
+      "id": "MA-P03",
+      "file": "app.py",
+      "purpose": "run recursion_limit = profile max_steps (execution limit)"
+    },
+    {
+      "id": "MA-P04",
+      "file": "agent.py",
+      "purpose": "apply tool allowlist to model-visible tools, execution and approval gate"
+    },
+    {
+      "id": "MA-P05",
+      "file": "agent.py",
+      "purpose": "profile system prompt replaces upstream BASE_PROMPT when set"
+    }
+  ],
+  "adapter_inventory": [
+    {
+      "path": "apps/backend/micro_backend",
+      "kind": "lifecycle + configuration adapter",
+      "does": "profile -> env, mounts upstream FastAPI app, /v1/profile, /v1/capabilities, module route guard, headless CLI"
+    },
+    {
+      "path": "apps/web",
+      "kind": "UI adapter",
+      "does": "renders upstream SSE events (contract v1) in compact chat"
+    },
+    {
+      "path": "apps/desktop/src-tauri",
+      "kind": "lifecycle adapter",
+      "does": "Tauri shell + backend sidecar process lifecycle (vendored from CHAI apps/desktop)"
+    }
+  ],
+  "last_verification": {
+    "command": "python scripts/sync-upstream/lineage.py verify",
+    "result": "see CI / docs/RELEASE_QA_AND_UAT_REPORT.md"
+  },
+  "rollback": {
+    "reference": "git checkout upstream/pristine -> packages/common-engine (drop patch) or revert to previous manifest commit"
+  }
+}
