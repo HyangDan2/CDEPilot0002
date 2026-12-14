@@ -133,6 +133,108 @@
           "purpose": "Tool allowlist middleware (AC-08 runtime enforcement); used by MA-P04"
         }
       ]
+    },
+    {
+      "name": "web-adapter/chai",
+      "import_method": "vendored source + minimal patch",
+      "upstream_path": "apps/web/src/chai",
+      "pristine_path": "upstream/pristine/web-chai",
+      "local_path": "apps/web/src/chai",
+      "patch_file": "upstream/patches/web-adapter.patch",
+      "purpose": "assistant-ui ChatModelAdapter <-> SSE contract, approvals, sessions, settings model, desktop IPC",
+      "source_file_mapping": {
+        "adapter.ts": {
+          "upstream_path": "apps/web/src/chai/adapter.ts",
+          "upstream_blob_sha": "a76237c9a6cffea2bdbf4cd2ca43ac8a7f96fdb9",
+          "status": "unmodified"
+        },
+        "approvals.ts": {
+          "upstream_path": "apps/web/src/chai/approvals.ts",
+          "upstream_blob_sha": "310fb45d294b61d58982bdcfc7ea0d723a1cffd7",
+          "status": "unmodified"
+        },
+        "auth.ts": {
+          "upstream_path": "apps/web/src/chai/auth.ts",
+          "upstream_blob_sha": "16a67c8479e451d3b32dcf9b316a657db3859dcc",
+          "status": "patched",
+          "patches": [
+            "MW-P02"
+          ]
+        },
+        "branding.ts": {
+          "upstream_path": "apps/web/src/chai/branding.ts",
+          "upstream_blob_sha": "7e699894b41152060905876148c17086ec0499aa",
+          "status": "patched",
+          "patches": [
+            "MW-P01"
+          ]
+        },
+        "client.ts": {
+          "upstream_path": "apps/web/src/chai/client.ts",
+          "upstream_blob_sha": "ad23c03bfae2f0a5772d4bb91dafa08c2ce1202a",
+          "status": "unmodified"
+        },
+        "desktop.ts": {
+          "upstream_path": "apps/web/src/chai/desktop.ts",
+          "upstream_blob_sha": "ff5e44b1cd7ccb1070f2da63236bc8c4dd441a49",
+          "status": "unmodified"
+        },
+        "ipcDiagnostics.ts": {
+          "upstream_path": "apps/web/src/chai/ipcDiagnostics.ts",
+          "upstream_blob_sha": "705876431900af511ab4a8c08524abe08909c688",
+          "status": "unmodified"
+        },
+        "settings.ts": {
+          "upstream_path": "apps/web/src/chai/settings.ts",
+          "upstream_blob_sha": "53c4edd02728e81a9f5f167335a67ff6307328c5",
+          "status": "unmodified"
+        },
+        "sse.ts": {
+          "upstream_path": "apps/web/src/chai/sse.ts",
+          "upstream_blob_sha": "3cf440c7b0fef4c559c445c71764db12826e057a",
+          "status": "unmodified"
+        }
+      },
+      "local_additions": []
+    },
+    {
+      "name": "web-package",
+      "import_method": "vendored manifest + minimal patch",
+      "scope": "mapped_files",
+      "upstream_path": "apps/web",
+      "pristine_path": "upstream/pristine/web-package",
+      "local_path": "apps/web",
+      "patch_file": "upstream/patches/web-package.patch",
+      "purpose": "same npm dependency set and build config as upstream (assistant-ui 0.15.38, React 19, Vite 8)",
+      "source_file_mapping": {
+        "package-lock.json": {
+          "upstream_path": "apps/web/package-lock.json",
+          "upstream_blob_sha": "69221373c8f7047790007d4ce762d096adada755",
+          "status": "patched",
+          "patches": [
+            "MW-P03",
+            "MW-P04"
+          ]
+        },
+        "package.json": {
+          "upstream_path": "apps/web/package.json",
+          "upstream_blob_sha": "335cd2c760597f54e9ed2b1c8aff52ef91816ace",
+          "status": "patched",
+          "patches": [
+            "MW-P03"
+          ]
+        },
+        "tsconfig.json": {
+          "upstream_path": "apps/web/tsconfig.json",
+          "upstream_blob_sha": "3c865c937f92b5e366e571cf6f0a3ee79e4c7ba5",
+          "status": "unmodified"
+        },
+        "vite.config.ts": {
+          "upstream_path": "apps/web/vite.config.ts",
+          "upstream_blob_sha": "6986350213ec3a717f55a4cedb8d00cf6a2f481a",
+          "status": "unmodified"
+        }
+      }
     }
   ],
   "package_dependencies": {
@@ -156,27 +258,56 @@
     {
       "id": "MA-P01",
       "file": "config.py",
-      "purpose": "Agent Profile env (MICRO_SYSTEM_PROMPT_FILE, MICRO_TOOL_ALLOWLIST, MICRO_MAX_STEPS) -> Settings"
+      "purpose": "Agent Profile env (MICRO_SYSTEM_PROMPT_FILE, MICRO_TOOL_ALLOWLIST, MICRO_MAX_STEPS) -> Settings",
+      "module": "common-engine/chai_host"
     },
     {
       "id": "MA-P02",
       "file": "user_settings.py",
-      "purpose": "settings UI cannot override profile / approval-gate keys"
+      "purpose": "settings UI cannot override profile / approval-gate keys",
+      "module": "common-engine/chai_host"
     },
     {
       "id": "MA-P03",
       "file": "app.py",
-      "purpose": "run recursion_limit = profile max_steps (execution limit)"
+      "purpose": "run recursion_limit = profile max_steps (execution limit)",
+      "module": "common-engine/chai_host"
     },
     {
       "id": "MA-P04",
       "file": "agent.py",
-      "purpose": "apply tool allowlist to model-visible tools, execution and approval gate"
+      "purpose": "apply tool allowlist to model-visible tools, execution and approval gate",
+      "module": "common-engine/chai_host"
     },
     {
       "id": "MA-P05",
       "file": "agent.py",
-      "purpose": "profile system prompt replaces upstream BASE_PROMPT when set"
+      "purpose": "profile system prompt replaces upstream BASE_PROMPT when set",
+      "module": "common-engine/chai_host"
+    },
+    {
+      "id": "MW-P01",
+      "module": "web-adapter/chai",
+      "file": "branding.ts",
+      "purpose": "product name Micro Agent instead of CHAI/CH2AI"
+    },
+    {
+      "id": "MW-P02",
+      "module": "web-adapter/chai",
+      "file": "auth.ts",
+      "purpose": "access-token prompt names the product"
+    },
+    {
+      "id": "MW-P03",
+      "module": "web-package",
+      "file": "package.json, package-lock.json",
+      "purpose": "package name @cdepilot/micro-agent-web and version 1.0.0-rc.1"
+    },
+    {
+      "id": "MW-P04",
+      "module": "web-package",
+      "file": "package-lock.json",
+      "purpose": "one tarball URL moved from a regional npm mirror to registry.npmjs.org (same integrity hash)"
     }
   ],
   "adapter_inventory": [

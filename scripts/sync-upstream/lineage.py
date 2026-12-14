@@ -3,7 +3,10 @@
 
   python scripts/sync-upstream/lineage.py verify            # pristine == pinned upstream blobs, engine == pristine + patch
   python scripts/sync-upstream/lineage.py diff              # regenerate upstream/patches/common-engine.patch
-  python scripts/sync-upstream/lineage.py rehearse SRC_DIR  # apply local patch onto another upstream chai_host copy (temp dir)
+  python scripts/sync-upstream/lineage.py rehearse SRC_DIR [MODULE]  # apply a module patch onto another upstream copy (temp dir)
+
+A module with "scope": "mapped_files" tracks only the files in its source_file_mapping inside local_path
+(for directories such as apps/web that also hold product-owned files).
 
 Single source of truth: upstream/manifest.json.
 """
@@ -30,13 +33,20 @@ def load() -> dict:
     return json.loads(MANIFEST.read_text(encoding="utf-8"))
 
 
-def make_patch(pristine: Path, engine: Path) -> str:
+def make_patch(pristine: Path, engine: Path, only: list[str] | None = None) -> str:
     """Unified diff pristine -> engine, paths relative to the module dir (a/<file>, b/<file>)."""
     with tempfile.TemporaryDirectory() as tmp:
         a, b = Path(tmp) / "a", Path(tmp) / "b"
         ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
         shutil.copytree(pristine, a, ignore=ignore)
-        shutil.copytree(engine, b, ignore=ignore)
+        if only is None:
+            shutil.copytree(engine, b, ignore=ignore)
+        else:
+            for rel in only:
+                if (engine / rel).is_file():
+                    (b / rel).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(engine / rel, b / rel)
+            b.mkdir(exist_ok=True)
         out = subprocess.run(["git", "diff", "--no-index", "--no-color", "--no-ext-diff", "--full-index", "--no-prefix",
                               "a", "b"], cwd=tmp, capture_output=True, text=True)
         if out.returncode not in (0, 1):
@@ -46,6 +56,10 @@ def make_patch(pristine: Path, engine: Path) -> str:
 
 def module_paths(m: dict, mod: dict) -> tuple[Path, Path, Path]:
     return ROOT / mod["pristine_path"], ROOT / mod["local_path"], ROOT / mod["patch_file"]
+
+
+def scoped(mod: dict) -> list[str] | None:
+    return sorted(mod["source_file_mapping"]) if mod.get("scope") == "mapped_files" else None
 
 
 def verify() -> int:
@@ -71,12 +85,14 @@ def verify() -> int:
                 "patched" if local.is_file() else "removed")
             if status != entry["status"]:
                 problems.append(f"{rel}: status {status} != manifest {entry['status']}")
-        additions = sorted(p.relative_to(engine).as_posix() for p in engine.rglob("*")
-                           if p.is_file() and "__pycache__" not in p.parts and not (pristine / p.relative_to(engine)).exists())
-        declared = sorted(a["path"] for a in mod.get("local_additions", []))
-        if additions != declared:
-            problems.append(f"{mod['name']}: undeclared local additions {sorted(set(additions) ^ set(declared))}")
-        expected = make_patch(pristine, engine)
+        if scoped(mod) is None:
+            additions = sorted(p.relative_to(engine).as_posix() for p in engine.rglob("*")
+                               if p.is_file() and "__pycache__" not in p.parts
+                               and not (pristine / p.relative_to(engine)).exists())
+            declared = sorted(a["path"] for a in mod.get("local_additions", []))
+            if additions != declared:
+                problems.append(f"{mod['name']}: undeclared local additions {sorted(set(additions) ^ set(declared))}")
+        expected = make_patch(pristine, engine, scoped(mod))
         if not patch.is_file() or patch.read_text(encoding="utf-8") != expected:
             problems.append(f"{mod['name']}: {patch.relative_to(ROOT)} out of date (run lineage.py diff)")
     for p in problems:
@@ -91,15 +107,18 @@ def diff() -> int:
     for mod in m["imported_modules"]:
         pristine, engine, patch = module_paths(m, mod)
         patch.parent.mkdir(parents=True, exist_ok=True)
-        patch.write_text(make_patch(pristine, engine), encoding="utf-8")
+        patch.write_text(make_patch(pristine, engine, scoped(mod)), encoding="utf-8")
         print("wrote", patch.relative_to(ROOT))
     return 0
 
 
-def rehearse(src: str) -> int:
+def rehearse(src: str, name: str | None = None) -> int:
     """Apply the local patch on another upstream copy of the module. Prints CLEAN/CONFLICT and the temp dir."""
     m = load()
-    mod = m["imported_modules"][0]
+    mods = m["imported_modules"]
+    mod = next((x for x in mods if x["name"] == name), None) if name else mods[0]
+    if mod is None:
+        raise SystemExit(f"unknown module {name}; known: {[x['name'] for x in mods]}")
     _, _, patch = module_paths(m, mod)
     tmp = Path(tempfile.mkdtemp(prefix="lineage-rehearse-"))
     shutil.copytree(src, tmp / "a", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -120,5 +139,5 @@ if __name__ == "__main__":
     if cmd == "diff":
         sys.exit(diff())
     if cmd == "rehearse":
-        sys.exit(rehearse(sys.argv[2]))
+        sys.exit(rehearse(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None))
     raise SystemExit(__doc__)

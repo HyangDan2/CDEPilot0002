@@ -1,0 +1,29 @@
+diff --git a/auth.ts b/auth.ts
+index 16a67c8479e451d3b32dcf9b316a657db3859dcc..c7119bf981ce05750fc5a6699ec8909f6605fcc6 100644
+--- a/auth.ts
++++ b/auth.ts
+@@ -38,7 +38,7 @@ export function authHeaders(init?: RequestInit): RequestInit {
+ export function promptForToken(): string | null {
+   const ask = (globalThis as { prompt?: (m: string) => string | null }).prompt;
+   if (typeof ask !== "function") return null;
+-  const value = ask("이 CH2AI 서버는 접근 토큰이 필요합니다. 토큰을 입력하세요.")?.trim() ?? "";
++  const value = ask("이 Micro Agent 서버는 접근 토큰이 필요합니다. 토큰을 입력하세요." /* MW-P02 */)?.trim() ?? "";
+   if (!value) return null;
+   setToken(value);
+   return value;
+diff --git a/branding.ts b/branding.ts
+index 7e699894b41152060905876148c17086ec0499aa..66e23ef578a84305bc7028e5a349ec937a4b7fa4 100644
+--- a/branding.ts
++++ b/branding.ts
+@@ -2,8 +2,9 @@ export const BRAND = {
+   brand: "HD2Lab",
+   tagline: "Beyond Dimensions",
+   persona: "ChunHyang",
+-  chai: { name: "CHAI", full: "Curated Harness AI" },
+-  ch2ai: { name: "CH2AI", full: "Curated Harness AI Server" },
++  // MW-P01: product rename (CDEPilot0002 Micro Agent). Desktop and server builds share one name.
++  chai: { name: "Micro Agent", full: "Micro Agent" },
++  ch2ai: { name: "Micro Agent", full: "Micro Agent Server" },
+ } as const;
+ 
+ export const productOf = (desktop: boolean) => (desktop ? BRAND.chai : BRAND.ch2ai);

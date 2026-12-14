@@ -1,0 +1,386 @@
+/**
+ * Micro Agent web shell: compact, monochrome, responsive.
+ * Header (title, profile, provider state) · chat · history drawer · settings sheet.
+ * Runtime per thread: useLocalRuntime + the vendored CHAI adapter, remounted by key on thread change.
+ */
+import { AssistantRuntimeProvider, useLocalRuntime, type ThreadMessageLike } from "@assistant-ui/react";
+import { Download, History, Plus, Settings as Cog, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { createChaiAdapter, type RunObservation } from "./chai/adapter";
+import {
+  fileUrl,
+  listFiles,
+  listSessions,
+  loadThread,
+  MAX_ATTACHMENTS,
+  readAttachment,
+  resumeThread,
+  type ChaiAttachment,
+  type FileEntry,
+  type PendingApproval,
+  type SessionInfo,
+} from "./chai/client";
+import { DECISION_LABELS } from "./chai/approvals";
+import { getHealth, type Health } from "./chai/sse";
+import { downloadUrl, getCapabilities, getProfile, type ActiveProfile, type Capabilities } from "./micro/api";
+import { Chat } from "./micro/Chat";
+import { Settings } from "./micro/Settings";
+import { applyTheme, savedTheme } from "./micro/theme";
+
+const THREAD_KEY = "micro.thread";
+
+function newId(): string {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const b = new Uint8Array(16);
+  c.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function storedThread(): string | null {
+  try {
+    return localStorage.getItem(THREAD_KEY);
+  } catch {
+    return null;
+  }
+}
+function storeThread(id: string) {
+  try {
+    localStorage.setItem(THREAD_KEY, id);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? p;
+
+function SessionView(props: {
+  threadId: string;
+  initialMessages: ThreadMessageLike[] | null;
+  profile: ActiveProfile | null;
+  attachments: ChaiAttachment[];
+  getAttachments: () => ChaiAttachment[];
+  onAttach: (files: FileList | null) => void;
+  onRemoveAttachment: (name: string) => void;
+  onRunStarted: () => void;
+  observation: RunObservation | null;
+  onObservation: (o: RunObservation) => void;
+  files: FileEntry[];
+}) {
+  const adapter = useMemo(
+    () =>
+      createChaiAdapter({
+        getThreadId: () => props.threadId,
+        getProvider: () => undefined, // server default (settings); keeps one source of truth
+        getWorkspaceId: () => null,
+        getAttachments: props.getAttachments,
+        onRunStarted: props.onRunStarted,
+        onObservation: props.onObservation,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.threadId],
+  );
+  const runtime = useLocalRuntime(adapter, props.initialMessages ? { initialMessages: props.initialMessages } : undefined);
+  const ui = props.profile?.ui ?? {};
+  const mods = props.profile?.modules ?? {};
+  const artifacts = props.files.filter((f) => !f.path.startsWith("/uploads/"));
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Chat
+        title={ui.title ?? props.profile?.name ?? "Micro Agent"}
+        welcome={ui.welcome ?? ""}
+        suggestions={ui.suggestions ?? []}
+        canAttach={mods.attachments !== false}
+        attachments={props.attachments}
+        onAttach={props.onAttach}
+        onRemoveAttachment={props.onRemoveAttachment}
+        observation={props.observation}
+        artifacts={
+          artifacts.length ? (
+            <div className="artifacts" data-testid="artifacts">
+              <span className="artifacts__label">산출물</span>
+              {artifacts.map((f) => (
+                <button
+                  type="button"
+                  key={f.path}
+                  className="chip chip--file"
+                  title={f.path}
+                  onClick={() => void downloadUrl(fileUrl(props.threadId, f.path), baseName(f.path))}
+                >
+                  <Download size={11} aria-hidden /> {baseName(f.path)}
+                </button>
+              ))}
+            </div>
+          ) : null
+        }
+      />
+    </AssistantRuntimeProvider>
+  );
+}
+
+export default function App() {
+  const [profile, setProfile] = useState<ActiveProfile | null>(null);
+  const [caps, setCaps] = useState<Capabilities | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [bootError, setBootError] = useState("");
+  const [threadId, setThreadId] = useState<string>(() => storedThread() ?? newId());
+  const [initial, setInitial] = useState<ThreadMessageLike[] | null>(null);
+  const [pending, setPending] = useState<PendingApproval[]>([]);
+  const [ready, setReady] = useState(false);
+  const [mount, setMount] = useState(0);
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [drawer, setDrawer] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [files, setFiles] = useState<FileEntry[]>([]);
+  const [attachments, setAttachments] = useState<ChaiAttachment[]>([]);
+  const attachRef = useRef<ChaiAttachment[]>([]);
+  attachRef.current = attachments;
+  const [obs, setObs] = useState<RunObservation | null>(null);
+  const [notice, setNotice] = useState("");
+
+  const mods = profile?.modules ?? {};
+  const flash = useCallback((m: string) => {
+    setNotice(m);
+    setTimeout(() => setNotice((cur) => (cur === m ? "" : cur)), 3500);
+  }, []);
+
+  const refreshHealth = useCallback(() => getHealth().then(setHealth).catch(() => setHealth(null)), []);
+
+  // Boot: profile, capabilities, health. Theme: saved choice wins over the profile default.
+  useEffect(() => {
+    Promise.all([getProfile(), getCapabilities()])
+      .then(([p, c]) => {
+        setProfile(p);
+        setCaps(c);
+        if (!savedTheme() && p.ui?.theme) applyTheme(p.ui.theme);
+        document.title = p.ui?.title ?? p.name ?? "Micro Agent";
+        document.documentElement.dataset.density = p.ui?.density ?? "compact";
+      })
+      .catch((e: Error) => setBootError(e.message));
+    void refreshHealth();
+  }, [refreshHealth]);
+
+  const refreshSessions = useCallback(() => {
+    if (mods.sessions === false) return;
+    listSessions(30).then(setSessions).catch(() => undefined);
+  }, [mods.sessions]);
+
+  const refreshFiles = useCallback(
+    (id: string) => {
+      if (mods.artifacts === false) return setFiles([]);
+      listFiles(id).then(setFiles).catch(() => setFiles([]));
+    },
+    [mods.artifacts],
+  );
+
+  const openThread = useCallback(
+    async (id: string) => {
+      setReady(false);
+      setObs(null);
+      setAttachments([]);
+      storeThread(id);
+      setThreadId(id);
+      try {
+        const t = await loadThread(id);
+        setInitial(t.messages.length ? t.messages : null);
+        setPending(t.pending);
+      } catch {
+        setInitial(null); // unknown thread: start fresh under the same id
+        setPending([]);
+      }
+      refreshFiles(id);
+      setMount((n) => n + 1);
+      setReady(true);
+    },
+    [refreshFiles],
+  );
+
+  useEffect(() => {
+    if (!profile) return;
+    void openThread(threadId);
+    refreshSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile]);
+
+  const newChat = () => {
+    setDrawer(false);
+    void openThread(newId());
+  };
+
+  // When a run settles, pick up artifacts and session titles.
+  const onObservation = useCallback(
+    (o: RunObservation) => {
+      setObs(o);
+      if (o.phase === "complete" || o.phase === "error" || o.phase === "cancelled") {
+        refreshFiles(threadId);
+        refreshSessions();
+      }
+    },
+    [threadId, refreshFiles, refreshSessions],
+  );
+
+  const onAttach = async (list: FileList | null) => {
+    if (!list) return;
+    const next = [...attachRef.current];
+    for (const f of Array.from(list)) {
+      if (next.length >= MAX_ATTACHMENTS) {
+        flash(`첨부는 ${MAX_ATTACHMENTS}개까지입니다`);
+        break;
+      }
+      try {
+        const a = await readAttachment(f);
+        if (!next.some((x) => x.name === a.name)) next.push(a);
+      } catch (e) {
+        flash((e as Error).message);
+      }
+    }
+    setAttachments(next);
+  };
+
+  const decidePending = async (decision: string) => {
+    try {
+      await resumeThread(threadId, decision);
+    } catch (e) {
+      flash((e as Error).message);
+    }
+    await openThread(threadId);
+  };
+
+  const active = health?.providers.find((p) => p.name === health.active_provider);
+  const title = profile?.ui?.title ?? profile?.name ?? "Micro Agent";
+
+  return (
+    <div className="app">
+      <header className="bar">
+        {mods.sessions !== false ? (
+          <button type="button" className="icon-btn" onClick={() => setDrawer(true)} aria-label="대화 기록" title="대화 기록" data-testid="open-history">
+            <History size={16} aria-hidden />
+          </button>
+        ) : null}
+        <div className="bar__title">
+          <strong>{title}</strong>
+          {profile ? (
+            <span className="badge" data-testid="profile-badge" title={profile.description ?? ""}>
+              {profile.id}
+            </span>
+          ) : null}
+        </div>
+        <span
+          className="bar__provider"
+          title={active ? `${active.name} · ${active.model}` : "provider 상태 확인 불가"}
+          data-testid="provider-state"
+          data-ready={active?.ready ? "true" : "false"}
+        >
+          <span className={active?.ready ? "dot dot--on" : "dot"} aria-hidden />
+          <span className="bar__model">{active ? active.model || active.name : "오프라인"}</span>
+        </span>
+        <button type="button" className="icon-btn" onClick={newChat} aria-label="새 대화" title="새 대화" data-testid="new-chat">
+          <Plus size={16} aria-hidden />
+        </button>
+        <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label="설정" title="설정" data-testid="open-settings">
+          <Cog size={16} aria-hidden />
+        </button>
+      </header>
+
+      {bootError ? (
+        <div className="banner banner--error" role="alert">
+          백엔드에 연결하지 못했습니다: {bootError}
+        </div>
+      ) : null}
+      {active && !active.ready ? (
+        <div className="banner" data-testid="provider-missing">
+          모델 연결이 아직 설정되지 않았습니다.{" "}
+          <button type="button" className="link" onClick={() => setSettings(true)}>
+            설정 열기
+          </button>
+        </div>
+      ) : null}
+      {pending.length ? (
+        <div className="banner" data-testid="pending-approval">
+          이 대화는 <strong>{pending[0].tools?.[0]?.name ?? "도구"}</strong> 승인을 기다리고 있습니다.
+          {(pending[0].allowed_decisions?.length ? pending[0].allowed_decisions : ["approve", "reject"]).map((d) => (
+            <button key={d} type="button" className={d === "approve" ? "btn btn--primary" : "btn"} onClick={() => void decidePending(d)}>
+              {DECISION_LABELS[d] ?? d}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {notice ? (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      ) : null}
+
+      <main className="main">
+        {ready && profile ? (
+          <SessionView
+            key={`${threadId}:${mount}`}
+            threadId={threadId}
+            initialMessages={initial}
+            profile={profile}
+            attachments={attachments}
+            getAttachments={() => attachRef.current}
+            onAttach={(f) => void onAttach(f)}
+            onRemoveAttachment={(n) => setAttachments((a) => a.filter((x) => x.name !== n))}
+            onRunStarted={() => setAttachments([])}
+            observation={obs}
+            onObservation={onObservation}
+            files={files}
+          />
+        ) : (
+          <div className="empty muted">{bootError ? "" : "불러오는 중…"}</div>
+        )}
+      </main>
+
+      {drawer ? (
+        <div className="sheet sheet--left" role="dialog" aria-label="대화 기록" data-testid="history">
+          <div className="sheet__backdrop" onClick={() => setDrawer(false)} />
+          <div className="sheet__panel">
+            <header className="sheet__head">
+              <strong>대화 기록</strong>
+              <button type="button" className="icon-btn" onClick={() => setDrawer(false)} aria-label="닫기">
+                <X size={15} aria-hidden />
+              </button>
+            </header>
+            <div className="sheet__body">
+              <button type="button" className="btn btn--primary wide" onClick={newChat}>
+                새 대화
+              </button>
+              <ul className="sessions">
+                {sessions.map((s) => (
+                  <li key={s.thread_id}>
+                    <button
+                      type="button"
+                      className={s.thread_id === threadId ? "session session--on" : "session"}
+                      onClick={() => {
+                        setDrawer(false);
+                        void openThread(s.thread_id);
+                      }}
+                    >
+                      <span className="session__title">{s.title || "제목 없음"}</span>
+                      <span className="muted small">
+                        {new Date(s.updated_at * (s.updated_at < 1e12 ? 1000 : 1)).toLocaleString()} · {s.turns}턴
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {sessions.length === 0 ? <li className="muted small">저장된 대화가 없습니다</li> : null}
+              </ul>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {settings ? (
+        <Settings
+          profile={profile}
+          caps={caps}
+          onClose={() => setSettings(false)}
+          onSaved={() => void refreshHealth()}
+          onNotice={flash}
+        />
+      ) : null}
+    </div>
+  );
+}
