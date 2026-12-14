@@ -166,7 +166,10 @@ class Gateway:
                                                     "profile": self.profile.id})
         if "/files" in path and path.startswith("/v1/threads/") and not mods.get("artifacts"):
             return await self._send(send, 403, {"detail": "module 'artifacts' is disabled by the active profile"})
-        if path == "/v1/settings" and method in ("PUT", "POST") and sec.get("allow_settings_edit") is False:
+        locked = sec.get("allow_settings_edit") is False
+        if locked and method in ("PUT", "POST", "DELETE") and (
+                path == "/v1/settings" or path.startswith(("/v1/mcp/servers", "/v1/mcp/overrides"))):
+            # AC-07: a locked profile also fixes its MCP registry (refresh stays allowed: it changes nothing).
             return await self._send(send, 403, {"detail": "settings are locked by the active profile"})
         return await self.inner(scope, receive, send)
 

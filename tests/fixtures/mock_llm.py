@@ -5,6 +5,8 @@ scripts driven by the last user message:
 
   CALL <tool> <json-args>   -> one tool call, then final "RESULT: <tool output>"
   LOOP <tool> <json-args>   -> calls the tool on every turn (exercises the step limit)
+  STEPS [[tool, args], ...]  -> calls the tools one after another, then "RESULT: <outputs joined by |>"
+  RECALL                    -> "RECALL: <every user message so far, joined by |>" (multi-turn context)
   SLOW <n>                  -> streams n chunks 0.2s apart (exercises cancel)
   FAIL                      -> HTTP 400 from the provider (exercises error path)
   anything else             -> streams "ECHO: <text>"
@@ -47,6 +49,29 @@ def last_tool_result(messages: list[dict]) -> str | None:
     return None
 
 
+def tool_results(messages: list[dict]) -> list[str]:
+    """All tool outputs after the last user message, oldest first."""
+    out: list[str] = []
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            break
+        if m.get("role") == "tool":
+            out.append(_text(m.get("content")))
+    return out[::-1]
+
+
+def user_texts(messages: list[dict]) -> list[str]:
+    return [_text(m.get("content")).split("\n", 1)[0].strip() for m in messages if m.get("role") == "user"]
+
+
+def tool_params(payload: dict) -> dict:
+    out = {}
+    for t in payload.get("tools") or []:
+        fn = t.get("function") or t
+        out[fn.get("name") or ""] = sorted(((fn.get("parameters") or {}).get("properties") or {}))
+    return out
+
+
 def tool_names(payload: dict) -> list[str]:
     out = []
     for t in payload.get("tools") or []:
@@ -57,7 +82,8 @@ def tool_names(payload: dict) -> list[str]:
 
 def plan(payload: dict) -> dict:
     msgs = payload.get("messages") or []
-    user = last_user(msgs)
+    full = last_user(msgs)
+    user = full.split("\n", 1)[0].strip()   # the engine appends attachment notes after a blank line
     result = last_tool_result(msgs)
     words = user.split(" ", 2)
     head = words[0].upper() if words else ""
@@ -66,6 +92,15 @@ def plan(payload: dict) -> dict:
         if head == "CALL" and result is not None:
             return {"text": f"RESULT: {result[:400]}"}
         return {"tool": words[1], "args": args}
+    if head == "STEPS":
+        steps = json.loads(user[len("STEPS"):].strip() or "[]")
+        done = tool_results(msgs)
+        if len(done) < len(steps):
+            tool, args = steps[len(done)]
+            return {"tool": tool, "args": json.dumps(args) if not isinstance(args, str) else args}
+        return {"text": "RESULT: " + " | ".join(r[:200] for r in done)}
+    if head == "RECALL":
+        return {"text": "RECALL: " + " | ".join(user_texts(msgs))}
     if head == "FAIL":
         return {"fail": True}
     if head == "SLOW":
@@ -73,7 +108,7 @@ def plan(payload: dict) -> dict:
         return {"text": "".join(f"tick{i} " for i in range(n)), "delay": 0.2, "chunk": 6}
     if "[attachment" in user.lower() or "attachment" in user.lower():
         return {"text": f"ECHO: {user[-300:]}"}
-    return {"text": f"ECHO: {user[:300]}"}
+    return {"text": f"ECHO: {full[:300]}"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -103,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
         if log:
             with open(log, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps({"path": path, "model": payload.get("model"),
-                                     "tools": tool_names(payload),
+                                     "tools": tool_names(payload), "tool_params": tool_params(payload),
                                      "user": last_user(payload.get("messages") or [])}) + "\n")
         if path.endswith("/embeddings"):
             inputs = payload.get("input")

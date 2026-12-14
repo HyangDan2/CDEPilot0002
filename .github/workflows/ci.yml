@@ -47,5 +47,10 @@ jobs:
         if: hashFiles('apps/web/package-lock.json') != ''
         working-directory: apps/web
         run: npm ci && npm run typecheck && npm run build
-      - name: Unit + contract + integration (scripted mock LLM, no provider key; serves the web build)
-        run: python -m pytest
+      - name: Unit + contract + integration + E2E (scripted mock LLM; live tests run only if the secret exists)
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_BASE_URL: ${{ vars.NVIDIA_BASE_URL }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+          LIVE_EVIDENCE: live-evidence.json
+        run: python -m pytest -rs
