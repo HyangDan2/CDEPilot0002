@@ -36,8 +36,6 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Lineage audit (upstream blobs + patch reproducibility)
         run: python scripts/sync-upstream/lineage.py verify
-      - name: Unit + contract + integration (scripted mock LLM, no provider key)
-        run: python -m pytest
       - uses: actions/setup-node@v4
         if: hashFiles('apps/web/package-lock.json') != ''
         with:
@@ -47,4 +45,6 @@ jobs:
       - name: Web build
         if: hashFiles('apps/web/package-lock.json') != ''
         working-directory: apps/web
-        run: npm ci && npm run build
+        run: npm ci && npm run typecheck && npm run build
+      - name: Unit + contract + integration (scripted mock LLM, no provider key; serves the web build)
+        run: python -m pytest

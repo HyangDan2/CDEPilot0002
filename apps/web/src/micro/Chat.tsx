@@ -1,0 +1,262 @@
+/**
+ * Compact chat surface (Micro Agent). Messages, one-line tool rows, inline approvals and composer.
+ * All run/stream/approval/cancel logic lives in the vendored CHAI adapter (../chai/adapter.ts);
+ * this file only renders the assistant-ui primitives it drives.
+ */
+import {
+  ActionBarPrimitive,
+  ComposerPrimitive,
+  MessagePrimitive,
+  ThreadPrimitive,
+  type ToolCallMessagePartProps,
+} from "@assistant-ui/react";
+import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
+import { ChevronRight, Copy, Paperclip, Square, ArrowUp, X } from "lucide-react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import remarkGfm from "remark-gfm";
+
+import { approvalStore, DECISION_LABELS } from "../chai/approvals";
+import type { RunObservation } from "../chai/adapter";
+import type { ChaiAttachment } from "../chai/client";
+
+const REMARK = [remarkGfm];
+
+const Text = () => (
+  <MarkdownTextPrimitive
+    className="md"
+    remarkPlugins={REMARK}
+    components={{
+      a: ({ href, children }) => (
+        <a href={href} target="_blank" rel="noreferrer noopener">
+          {children}
+        </a>
+      ),
+    }}
+  />
+);
+
+type ToolPartX = ToolCallMessagePartProps & {
+  result?: unknown;
+  isError?: boolean;
+  status?: { type?: string; reason?: string };
+  approval?: { approved?: boolean; decision?: string };
+};
+
+function argHint(args: unknown): string {
+  if (!args || typeof args !== "object") return "";
+  const a = args as Record<string, unknown>;
+  for (const k of ["path", "file_path", "pattern", "query", "text", "a", "value", "expression"]) {
+    if (typeof a[k] === "string" || typeof a[k] === "number") return String(a[k]);
+  }
+  const s = JSON.stringify(a);
+  return s === "{}" ? "" : s;
+}
+
+function ToolRow(props: ToolCallMessagePartProps) {
+  const part = props as ToolPartX;
+  const [open, setOpen] = useState(false);
+  const waiting = part.approval !== undefined && part.approval.approved === undefined;
+  const rejected = part.approval?.approved === false;
+  const result = part.result === undefined ? "" : typeof part.result === "string" ? part.result : JSON.stringify(part.result);
+  const state = waiting
+    ? "waiting"
+    : part.isError
+      ? "error"
+      : part.status?.type === "running" || (part.result === undefined && !part.isError)
+        ? "running"
+        : "done";
+  const label = { waiting: "승인 대기", error: rejected ? "거절됨" : "실패", running: "실행 중", done: "완료" }[state];
+  const name = part.toolName === "write_todos" ? "작업 계획" : part.toolName;
+  return (
+    <div className={`tool tool--${state}`} data-testid="tool-row" data-tool-name={part.toolName} data-state={state}>
+      <button type="button" className="tool__head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <ChevronRight size={13} className={open ? "tool__chev tool__chev--open" : "tool__chev"} aria-hidden />
+        <span className="tool__name">{name}</span>
+        <span className="tool__hint">{argHint(part.args)}</span>
+        <span className="tool__state">{label}</span>
+      </button>
+      {open ? (
+        <div className="tool__detail">
+          <pre className="tool__pre">{JSON.stringify(part.args ?? {}, null, 2)}</pre>
+          {result ? <pre className="tool__pre tool__pre--result">{result.slice(0, 4000)}</pre> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const AssistantMessage = () => (
+  <MessagePrimitive.Root className="msg msg--assistant" data-testid="msg-assistant">
+    <MessagePrimitive.Parts components={{ Text, tools: { Fallback: ToolRow } }} />
+    <ActionBarPrimitive.Root className="msg__actions" hideWhenRunning autohide="not-last">
+      <ActionBarPrimitive.Copy className="icon-btn" aria-label="복사" title="복사">
+        <Copy size={13} aria-hidden />
+      </ActionBarPrimitive.Copy>
+    </ActionBarPrimitive.Root>
+  </MessagePrimitive.Root>
+);
+
+const UserMessage = () => (
+  <MessagePrimitive.Root className="msg msg--user" data-testid="msg-user">
+    <div className="msg__bubble">
+      <MessagePrimitive.Parts />
+    </div>
+  </MessagePrimitive.Root>
+);
+
+/** Live approvals for the running turn (approvalStore is fed by the adapter on tool.approval.required). */
+export function ApprovalBar() {
+  const items = useSyncExternalStore(approvalStore.subscribe, approvalStore.list, approvalStore.list);
+  if (items.length === 0) return null;
+  return (
+    <div className="approvals" data-testid="approval-bar">
+      {items.map((item) => {
+        const tool = item.tools[0];
+        return (
+          <div className="approval" key={item.key}>
+            <span className="approval__text">
+              <strong>{tool?.name ?? "도구"}</strong> 실행을 승인할까요?
+              <span className="approval__args">{argHint(tool?.args)}</span>
+            </span>
+            <span className="approval__actions">
+              {item.allowedDecisions.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={d === "approve" ? "btn btn--primary" : "btn"}
+                  onClick={() => approvalStore.resolve(item.key, d)}
+                  data-testid={`approval-${d}`}
+                >
+                  {DECISION_LABELS[d] ?? d}
+                </button>
+              ))}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Suggestions({ items }: { items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div className="suggest">
+      {items.map((s) => (
+        <ThreadPrimitive.Suggestion key={s} prompt={s} send className="chip" data-testid="suggestion">
+          {s}
+        </ThreadPrimitive.Suggestion>
+      ))}
+    </div>
+  );
+}
+
+const PHASE: Record<string, string> = {
+  thinking: "생각 중",
+  responding: "답변 중",
+  tool: "도구 실행 중",
+  delegating: "하위 작업 중",
+  approval: "승인 대기",
+};
+
+export function RunLine({ obs }: { obs: RunObservation | null }) {
+  if (!obs) return null;
+  if (obs.phase === "error")
+    return (
+      <div className="runline runline--error" data-testid="run-error" role="alert">
+        {obs.error ?? "실행 오류"}
+      </div>
+    );
+  if (obs.phase === "cancelled") return <div className="runline">중단됨</div>;
+  const label = obs.phase ? PHASE[obs.phase] : undefined;
+  if (!label) return null;
+  return (
+    <div className="runline" data-testid="run-phase">
+      <span className="dot dot--pulse" aria-hidden /> {label}
+    </div>
+  );
+}
+
+export function Chat(props: {
+  title: string;
+  welcome: string;
+  suggestions: string[];
+  canAttach: boolean;
+  attachments: ChaiAttachment[];
+  onAttach: (files: FileList | null) => void;
+  onRemoveAttachment: (name: string) => void;
+  observation: RunObservation | null;
+  artifacts: ReactNode;
+}) {
+  return (
+    <ThreadPrimitive.Root className="thread">
+      <ThreadPrimitive.Viewport className="thread__viewport">
+        <ThreadPrimitive.Empty>
+          <div className="empty">
+            <h2>{props.title}</h2>
+            {props.welcome ? <p>{props.welcome}</p> : null}
+            <Suggestions items={props.suggestions} />
+          </div>
+        </ThreadPrimitive.Empty>
+        <ThreadPrimitive.Messages components={{ AssistantMessage, UserMessage }} />
+        {props.artifacts}
+      </ThreadPrimitive.Viewport>
+      <div className="dock">
+        <ApprovalBar />
+        <RunLine obs={props.observation} />
+        <ComposerPrimitive.Root className="composer">
+          {props.attachments.length ? (
+            <div className="composer__files">
+              {props.attachments.map((a) => (
+                <span className="chip chip--file" key={a.name}>
+                  {a.name}
+                  <button type="button" aria-label={`${a.name} 빼기`} onClick={() => props.onRemoveAttachment(a.name)}>
+                    <X size={11} aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <div className="composer__row">
+            {props.canAttach ? (
+              <label className="icon-btn" title="파일 첨부" aria-label="파일 첨부">
+                <Paperclip size={15} aria-hidden />
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  accept="image/*,.txt,.md,.markdown,.csv,.json,.log,.yaml,.yml"
+                  data-testid="attach-input"
+                  onChange={(e) => {
+                    props.onAttach(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            ) : null}
+            <ComposerPrimitive.Input
+              className="composer__input"
+              rows={1}
+              maxRows={8}
+              submitMode="enter"
+              placeholder="메시지 입력 (Shift+Enter 줄바꿈)"
+              autoFocus
+              data-testid="composer-input"
+            />
+            <ThreadPrimitive.If running>
+              <ComposerPrimitive.Cancel className="icon-btn icon-btn--solid" aria-label="중단" title="중단" data-testid="composer-cancel">
+                <Square size={13} aria-hidden />
+              </ComposerPrimitive.Cancel>
+            </ThreadPrimitive.If>
+            <ThreadPrimitive.If running={false}>
+              <ComposerPrimitive.Send className="icon-btn icon-btn--solid" aria-label="전송" title="전송" data-testid="composer-send">
+                <ArrowUp size={15} aria-hidden />
+              </ComposerPrimitive.Send>
+            </ThreadPrimitive.If>
+          </div>
+        </ComposerPrimitive.Root>
+      </div>
+    </ThreadPrimitive.Root>
+  );
+}
+
