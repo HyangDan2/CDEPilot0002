@@ -1,0 +1,40 @@
+name: ci
+# Lean CI (WO-MA-R10-0001 CI cost policy): one Linux job per push/PR, cancels superseded runs.
+on:
+  push:
+    branches: [beta, "feat/**"]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+    branches: [beta]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lineage audit (upstream blobs + patch reproducibility)
+        run: python scripts/sync-upstream/lineage.py verify
+      - name: Unit + contract + integration (scripted mock LLM, no provider key)
+        run: python -m pytest
+      - uses: actions/setup-node@v4
+        if: hashFiles('apps/web/package-lock.json') != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Web build
+        if: hashFiles('apps/web/package-lock.json') != ''
+        working-directory: apps/web
+        run: npm ci && npm run build

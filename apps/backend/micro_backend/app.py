@@ -149,9 +149,10 @@ class Gateway:
         if path == "/v1/capabilities" and method == "GET":
             return await self._send(send, 200, self.capabilities())
         if path == "/v1/profile" and method == "GET":
-            return await self._send(send, 200, {**self.profile.data, "_warnings": self.profile.warnings})
+            return await self._send(send, 200, self.profile.data)
         if path == "/v1/profiles" and method == "GET":
-            return await self._send(send, 200, {"active": self.profile.id, "profiles": list_profiles(self.ctx["data"])})
+            return await self._send(send, 200, {"active": self.profile.id, "warnings": self.profile.warnings,
+                                                "profiles": list_profiles(self.ctx["data"])})
         if path == "/v1/profile/select" and method == "POST":
             return await self._select(receive, send)
         if path == "/v1/profile/import" and method == "POST":
