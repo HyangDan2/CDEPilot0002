@@ -1,6 +1,6 @@
 # Micro Agent 아키텍처와 업스트림 계보
 
-WO-MA-R10-0001 Rev.01 · 제품 버전 1.0.0-rc.1 · 계약 버전 1.0.0
+WO-MA-R10-0001 Rev.01 · 제품 버전 1.0.0-rc.1 · 계약 버전 1.1.0
 
 이 문서는 엔진 선정 근거(ADR), 시스템 구조, 업스트림 계보와 패치, 공통 계약, 보안 모델, 업스트림 갱신 절차를 한곳에 둔다. 메타데이터의 원본은 `upstream/manifest.json`이며, 이 문서는 그 설명이다.
 
@@ -98,7 +98,12 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 
 ## 4. 공통 계약 (SSoT)
 
-`packages/agent-contract/` · `CONTRACT_VERSION` 1.0.0
+`packages/agent-contract/` · `CONTRACT_VERSION` 1.1.0
+
+| 버전 | 시점 | 변경 |
+|---|---|---|
+| 1.0.0 | Phase 00 동결 | 최초 계약 |
+| 1.1.0 | Phase 03 | 추가형만: `AgentProfile.ui.locale`(ko-KR/en-US), `AgentProfile.ui.logo`(프로필 폴더 내 svg/png, 256KB 이하), `GET /v1/profile/logo`. 1.0.0 프로필과 이벤트는 그대로 유효(QA-18 단위 테스트) |
 
 - `agent-contract.schema.json`: Message, Session, Attachment, Artifact, AgentRun, StreamEvent(7종), ToolCall/ToolResult, ApprovalRequest, ResumeRequest, Cancellation, Error, Capability, ProviderSettings, McpServer, AgentProfile.
 - `endpoints.json`: 엔드포인트와 요청·응답 타입, 모듈 소속.
@@ -127,4 +132,5 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 | 비밀 보호 | 프로필에 비밀 금지(`${ENV}` 참조만), 설정 파일 0600·응답 마스킹(업스트림), 오류 메시지 비밀 치환(업스트림) |
 | 실행 한도 | `max_steps`(recursion_limit), `max_tokens`, `request_timeout_s` |
 | 네트워크 노출 | 기본 127.0.0.1. 다른 주소로 열려면 `MICRO_API_TOKEN` 필수 (없으면 기동 거부) |
-| 설정 잠금 | `security.allow_settings_edit: false`면 설정 변경 403 |
+| 설정 잠금 | `security.allow_settings_edit: false`면 설정 변경과 MCP 서버 추가·삭제·오버라이드가 Gateway에서 403 |
+| 상태 확인 | 토큰 없이 `/healthz`를 부르면 생존 여부만 응답(설정·Provider 정보 없음) |
