@@ -53,6 +53,8 @@ def test_settings_locked_and_token(tmp_path, mock_llm):
         with b.client(headers={"Authorization": "Bearer tok-123"}) as c:
             assert c.get("/v1/capabilities").json()["active_profile"] == "reference-mcp"
             assert c.put("/v1/settings", json={"env": {"NVIDIA_MODEL": "x"}}).status_code == 403
+            assert c.put("/v1/mcp/servers/evil", json={"transport": "stdio", "command": "sh"}).status_code == 403
+            assert c.delete("/v1/mcp/servers/mcpilot").status_code == 403
             assert c.get("/v1/threads/x/files").status_code == 403
     finally:
         stop(b)
