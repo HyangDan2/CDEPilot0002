@@ -104,3 +104,45 @@ def test_lineage_verify_passes():
     r = subprocess.run([sys.executable, str(ROOT / "scripts/sync-upstream/lineage.py"), "verify"],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+# --- Phase 03 branding / locale (contract 1.1.0) and QA-18 contract compatibility -----------------------
+def write_profile(tmp_path, ui: str, files: dict | None = None) -> Path:
+    d = tmp_path / "brand"
+    d.mkdir(exist_ok=True)
+    for name, body in (files or {}).items():
+        (d / name).parent.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(body)
+    (d / "profile.yaml").write_text(BASE + ui)
+    return d
+
+
+def test_logo_and_locale_accepted(tmp_path):
+    d = write_profile(tmp_path, "ui: {title: Acme Agent, locale: en-US, logo: assets/logo.svg}\n",
+                      {"assets/logo.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>"})
+    p = mp.load(d)
+    assert mp.logo_file(p) == (d / "assets/logo.svg").resolve()
+
+
+@pytest.mark.parametrize("ui,files,msg", [
+    ("ui: {logo: missing.svg}\n", {}, "inside the profile folder"),
+    ("ui: {logo: ../outside.svg}\n", {}, "schema"),
+    ("ui: {logo: logo.gif}\n", {"logo.gif": "x"}, "schema"),
+    ("ui: {locale: fr-FR}\n", {}, "schema"),
+    ("ui: {logo: big.png}\n", {"big.png": "x" * (300 * 1024)}, "larger than"),
+])
+def test_bad_branding_rejected(tmp_path, ui, files, msg):
+    with pytest.raises(mp.ProfileError, match=msg):
+        mp.load(write_profile(tmp_path, ui, files))
+
+
+def test_contract_1_0_profiles_and_events_still_valid():
+    """QA-18: 1.1.0 is additive; a 1.0.0-shaped profile and run request validate unchanged."""
+    sys.path.insert(0, str(ROOT / "packages" / "agent-contract"))
+    from contract import CONTRACT_VERSION, validate
+
+    assert CONTRACT_VERSION == "1.1.0"
+    v10_profile = {"schema": "micro-agent-profile/v1", "id": "old", "name": "Old",
+                   "ui": {"title": "x", "density": "compact", "theme": "system", "suggestions": ["a"]}}
+    assert validate("AgentProfile", v10_profile) == []
+    assert validate("AgentRun", {"message": "hi", "thread_id": None, "attachments": []}) == []

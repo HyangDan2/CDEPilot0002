@@ -40,6 +40,7 @@ RUNTIME_MODULES = {"chat": True, "attachments": True, "artifacts": True, "sessio
 DEFAULT_MODULES = {"attachments": True, "artifacts": True, "sessions": True, "mcp": False, "workspace": False,
                    "memory": False, "subagents": False, "skills": False}
 SECRET_KEY = re.compile(r"(key|token|secret|password|passwd|authorization|cookie)", re.I)
+LOGO_MAX_BYTES = 256 * 1024
 ENV_REF = re.compile(r"^\$\{([A-Z_][A-Z0-9_]*)\}$")
 
 
@@ -121,6 +122,13 @@ def check_supported(profile: Profile) -> list[str]:
             out.append(f"mcp server '{name}': stdio needs command")
         if srv["transport"] in ("streamable_http", "sse") and not srv.get("url"):
             out.append(f"mcp server '{name}': {srv['transport']} needs url")
+    logo = (d.get("ui") or {}).get("logo")
+    if logo and profile.root is not None:
+        f = (profile.root / logo).resolve()
+        if profile.root.resolve() not in f.parents or not f.is_file():
+            out.append("ui.logo must be a file inside the profile folder")
+        elif f.stat().st_size > LOGO_MAX_BYTES:
+            out.append(f"ui.logo is larger than {LOGO_MAX_BYTES // 1024} KB")
     for pat in (d.get("tools") or {}).get("allow") or []:
         if pat.lstrip("!") in ALWAYS_DENIED and not pat.startswith("!"):
             out.append(f"tool '{pat}' is not supported by this runtime (shell disabled)")
@@ -258,6 +266,15 @@ def to_env(profile: Profile, data_dir: str | Path, environ: dict | None = None) 
     if not profile.modules().get("skills"):
         env["CHAI_SKILL_SOURCES"] = ""
     return env
+
+
+def logo_file(profile: Profile) -> Path | None:
+    """The profile's logo (already checked to sit inside the profile folder), or None."""
+    logo = (profile.data.get("ui") or {}).get("logo")
+    if not logo or profile.root is None:
+        return None
+    f = (profile.root / logo).resolve()
+    return f if f.is_file() and profile.root.resolve() in f.parents else None
 
 
 def capabilities() -> dict:

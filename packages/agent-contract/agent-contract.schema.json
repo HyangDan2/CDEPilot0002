@@ -128,7 +128,10 @@
         "ui": {"type": "object", "additionalProperties": false,
           "properties": {"title": {"type": "string", "maxLength": 60}, "welcome": {"type": "string", "maxLength": 400},
             "density": {"enum": ["compact", "comfortable"]}, "theme": {"enum": ["mono-light", "mono-dark", "system"]},
-            "suggestions": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 120}}}}
+            "suggestions": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 120}},
+            "locale": {"enum": ["ko-KR", "en-US"], "description": "UI language (since 1.1.0)"},
+            "logo": {"type": "string", "maxLength": 120, "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+\\.(svg|png)$",
+              "description": "logo file inside the profile folder, served at GET /v1/profile/logo (since 1.1.0)"}}}
       }}
   }
 }

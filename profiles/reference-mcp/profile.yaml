@@ -34,8 +34,10 @@ security:
   allow_settings_edit: false
 ui:
   title: MCP Tool Agent
+  logo: logo.svg
+  locale: en-US
   density: compact
-  welcome: 계산과 텍스트 처리는 MCPilot 도구로 합니다.
+  welcome: Calculations and text utilities run on the MCPilot tools.
   suggestions:
-    - 1250의 18%는 얼마야?
-    - "\"hello micro agent\"를 대문자로 바꿔 줘"
+    - What is 18% of 1250?
+    - Convert "hello micro agent" to upper case

@@ -151,7 +151,9 @@ def cmd_profile(a) -> int:
         if a.action == "list":
             print(json.dumps(list_profiles(data), ensure_ascii=False, indent=2))
         elif a.action == "validate":
-            p = mp.load(a.target)
+            from .app import find_profile
+
+            p = mp.load(a.target) if a.target and Path(a.target).exists() else find_profile(a.target, data)
             env = mp.to_env(p, data / "validate-tmp")
             print(json.dumps({"valid": True, "id": p.id, "warnings": p.warnings,
                               "tool_allowlist": env["MICRO_TOOL_ALLOWLIST"].split(",")}, indent=2))

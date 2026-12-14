@@ -150,6 +150,16 @@ class Gateway:
             return await self._send(send, 200, self.capabilities())
         if path == "/v1/profile" and method == "GET":
             return await self._send(send, 200, self.profile.data)
+        if path == "/v1/profile/logo" and method == "GET":
+            import micro_profile as mp
+
+            f = mp.logo_file(self.profile)
+            if f is None:
+                return await self._send(send, 404, {"detail": "the active profile has no logo"})
+            ctype = "image/svg+xml" if f.suffix.lower() == ".svg" else "image/png"
+            return await self._send(send, 200, f.read_bytes(), ctype,
+                                    headers=[(b"x-content-type-options", b"nosniff"),
+                                             (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'")])
         if path == "/v1/profiles" and method == "GET":
             return await self._send(send, 200, {"active": self.profile.id, "warnings": self.profile.warnings,
                                                 "profiles": list_profiles(self.ctx["data"])})

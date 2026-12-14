@@ -26,6 +26,7 @@ import {
   type ProfileEntry,
 } from "./api";
 import { applyTheme, savedTheme, type ThemeChoice } from "./theme";
+import { t, t as tr } from "./i18n";
 
 type Tab = "provider" | "profile" | "about";
 
@@ -39,18 +40,18 @@ export function Settings(props: {
   const [tab, setTab] = useState<Tab>("provider");
   const editable = props.profile?.security?.allow_settings_edit !== false;
   return (
-    <div className="sheet" role="dialog" aria-label="설정" data-testid="settings">
+    <div className="sheet" role="dialog" aria-label={t("설정")} data-testid="settings">
       <div className="sheet__backdrop" onClick={props.onClose} />
       <div className="sheet__panel">
         <header className="sheet__head">
           <nav className="tabs" role="tablist">
             {(["provider", "profile", "about"] as Tab[]).map((t) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} className="tab" onClick={() => setTab(t)}>
-                {t === "provider" ? "모델" : t === "profile" ? "프로필" : "정보"}
+                {t === "provider" ? tr("모델") : t === "profile" ? tr("프로필") : tr("정보")}
               </button>
             ))}
           </nav>
-          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="닫기">
+          <button type="button" className="icon-btn" onClick={props.onClose} aria-label={t("닫기")}>
             <X size={15} aria-hidden />
           </button>
         </header>
@@ -83,7 +84,7 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
   }, []);
 
   if (error) return <p className="err">{error}</p>;
-  if (!view || !form || !baseline) return <p className="muted">불러오는 중…</p>;
+  if (!view || !form || !baseline) return <p className="muted">{t("불러오는 중…")}</p>;
 
   const active = form.providers.find((p) => p.name === form.active);
   const status = view.providers.find((p) => p.name === form.active);
@@ -95,13 +96,13 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
     try {
       const env = envFromForm(form, baseline);
       if (Object.keys(env).length === 0) {
-        props.onNotice("바뀐 값이 없습니다");
+        props.onNotice(t("바뀐 값이 없습니다"));
         return;
       }
       await putSettings(env);
       await load();
       props.onSaved();
-      props.onNotice("설정을 저장했습니다");
+      props.onNotice(t("설정을 저장했습니다"));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -118,7 +119,7 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
         void save();
       }}
     >
-      {ro ? <p className="note">이 프로필은 설정 변경을 막아 두었습니다. 값만 볼 수 있습니다.</p> : null}
+      {ro ? <p className="note">{t("이 프로필은 설정 변경을 막아 두었습니다. 값만 볼 수 있습니다.")}</p> : null}
       <label className="field">
         <span>Provider</span>
         <select value={form.active} disabled={ro} onChange={(e) => setForm({ ...form, active: e.target.value })} data-testid="provider-select">
@@ -131,7 +132,7 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
       </label>
       <p className="status-line">
         <span className={status?.ready ? "dot dot--on" : "dot"} aria-hidden />
-        {status?.ready ? "연결 준비됨" : "API 키 또는 주소가 필요합니다"} · 키 {status?.api_key === "set" ? "저장됨" : "없음"}
+        {status?.ready ? t("연결 준비됨") : t("API 키 또는 주소가 필요합니다")} · {t("키")} {status?.api_key === "set" ? t("저장됨") : t("없음")}
       </p>
       {active ? (
         <>
@@ -150,7 +151,7 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
               autoComplete="off"
               value={active.api_key}
               disabled={ro}
-              placeholder={status?.api_key === "set" ? "저장됨 (바꿀 때만 입력)" : "입력"}
+              placeholder={status?.api_key === "set" ? t("저장됨 (바꿀 때만 입력)") : t("입력")}
               onChange={(e) => setProv({ api_key: e.target.value, remove_key: false })}
               data-testid="provider-key"
             />
@@ -169,7 +170,7 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
       </div>
       {ro ? null : (
         <button type="submit" className="btn btn--primary" disabled={busy} data-testid="settings-save">
-          {busy ? "저장 중…" : "저장"}
+          {busy ? t("저장 중…") : t("저장")}
         </button>
       )}
     </form>
@@ -214,7 +215,7 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
       {error ? <p className="err">{error}</p> : null}
       {pending ? (
         <p className="note" data-testid="profile-restart">
-          다음 시작부터 '{pending}' 프로필을 씁니다. 서버를 다시 시작하면 적용됩니다.
+          {t("다음 시작부터 '{id}' 프로필을 씁니다. 서버를 다시 시작하면 적용됩니다.", { id: pending })}
         </p>
       ) : null}
       {warnings.map((w) => (
@@ -228,18 +229,18 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
             <div className="list__main">
               <strong>{p.name}</strong>
               <span className="muted">
-                {p.id} · {p.source === "user" ? "가져온 프로필" : "기본 제공"}
-                {p.valid ? "" : " · 오류"}
+                {p.id} · {p.source === "user" ? t("가져온 프로필") : t("기본 제공")}
+                {p.valid ? "" : ` · ${t("오류")}`}
               </span>
               {p.description ? <span className="muted small">{p.description}</span> : null}
               {p.error ? <span className="err small">{p.error}</span> : null}
             </div>
             <div className="list__actions">
               {p.id === props.active ? (
-                <span className="badge">사용 중</span>
+                <span className="badge">{t("사용 중")}</span>
               ) : (
                 <button type="button" className="btn" disabled={!p.valid} onClick={() => void choose(p.id)}>
-                  사용
+                  {t("사용")}
                 </button>
               )}
               <button
@@ -247,14 +248,14 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
                 className="btn btn--ghost"
                 onClick={() => exportProfile(p.id).catch((e: Error) => setError(e.message))}
               >
-                내보내기
+                {t("내보내기")}
               </button>
             </div>
           </li>
         ))}
       </ul>
       <label className="btn btn--ghost file-btn">
-        프로필 가져오기 (.zip)
+        {t("프로필 가져오기 (.zip)")}
         <input
           type="file"
           accept=".zip,application/zip"
@@ -265,7 +266,7 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
             if (!f) return;
             try {
               const r = await importProfile(f);
-              props.onNotice(`'${r.imported}' 프로필을 가져왔습니다`);
+              props.onNotice(t("'{id}' 프로필을 가져왔습니다", { id: r.imported }));
               void load();
             } catch (err) {
               setError((err as Error).message);
@@ -274,7 +275,7 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
         />
       </label>
       <label className="field">
-        <span>테마</span>
+        <span>{t("테마")}</span>
         <select
           value={theme}
           onChange={(e) => {
@@ -283,9 +284,9 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
             applyTheme(t, true);
           }}
         >
-          <option value="system">시스템</option>
-          <option value="mono-light">밝게</option>
-          <option value="mono-dark">어둡게</option>
+          <option value="system">{t("시스템")}</option>
+          <option value="mono-light">{t("밝게")}</option>
+          <option value="mono-dark">{t("어둡게")}</option>
         </select>
       </label>
     </div>
@@ -293,22 +294,22 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
 }
 
 function About({ caps }: { caps: Capabilities | null }) {
-  if (!caps) return <p className="muted">불러오는 중…</p>;
+  if (!caps) return <p className="muted">{t("불러오는 중…")}</p>;
   const on = Object.entries(caps.profile_modules).filter(([, v]) => v).map(([k]) => k);
   return (
     <dl className="about">
-      <dt>제품</dt>
+      <dt>{t("제품")}</dt>
       <dd>Micro Agent {caps.product_version}</dd>
-      <dt>엔진</dt>
+      <dt>{t("엔진")}</dt>
       <dd>
         {caps.engine.name} {caps.engine.version} ({caps.engine.source_commit_sha.slice(0, 7)})
       </dd>
-      <dt>계약</dt>
+      <dt>{t("계약")}</dt>
       <dd>{caps.contract_version}</dd>
-      <dt>프로필</dt>
+      <dt>{t("프로필")}</dt>
       <dd>{caps.active_profile}</dd>
-      <dt>켜진 모듈</dt>
-      <dd>{on.join(", ") || "없음"}</dd>
+      <dt>{t("켜진 모듈")}</dt>
+      <dd>{on.join(", ") || t("없음")}</dd>
       <dt>MCP</dt>
       <dd>{caps.mcp_transports.join(", ")}</dd>
     </dl>

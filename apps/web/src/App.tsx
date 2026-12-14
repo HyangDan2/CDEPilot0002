@@ -23,9 +23,10 @@ import {
 } from "./chai/client";
 import { DECISION_LABELS } from "./chai/approvals";
 import { getHealth, type Health } from "./chai/sse";
-import { downloadUrl, getCapabilities, getProfile, type ActiveProfile, type Capabilities } from "./micro/api";
+import { downloadUrl, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";
+import { setLocale, t } from "./micro/i18n";
 import { applyTheme, savedTheme } from "./micro/theme";
 
 const THREAD_KEY = "micro.thread";
@@ -99,7 +100,7 @@ function SessionView(props: {
         artifacts={
           artifacts.length ? (
             <div className="artifacts" data-testid="artifacts">
-              <span className="artifacts__label">산출물</span>
+              <span className="artifacts__label">{t("산출물")}</span>
               {artifacts.map((f) => (
                 <button
                   type="button"
@@ -121,6 +122,7 @@ function SessionView(props: {
 
 export default function App() {
   const [profile, setProfile] = useState<ActiveProfile | null>(null);
+  const [logo, setLogo] = useState<string | null>(null);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [bootError, setBootError] = useState("");
@@ -151,7 +153,15 @@ export default function App() {
   useEffect(() => {
     Promise.all([getProfile(), getCapabilities()])
       .then(([p, c]) => {
+        setLocale(p.ui?.locale);
         setProfile(p);
+        if (p.ui?.logo)
+          void profileLogoUrl().then((url) => {
+            if (!url) return;
+            setLogo(url);
+            const icon = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+            if (icon) icon.href = url;
+          });
         setCaps(c);
         if (!savedTheme() && p.ui?.theme) applyTheme(p.ui.theme);
         document.title = p.ui?.title ?? p.name ?? "Micro Agent";
@@ -182,9 +192,9 @@ export default function App() {
       storeThread(id);
       setThreadId(id);
       try {
-        const t = await loadThread(id);
-        setInitial(t.messages.length ? t.messages : null);
-        setPending(t.pending);
+        const loaded = await loadThread(id);
+        setInitial(loaded.messages.length ? loaded.messages : null);
+        setPending(loaded.pending);
       } catch {
         setInitial(null); // unknown thread: start fresh under the same id
         setPending([]);
@@ -225,7 +235,7 @@ export default function App() {
     const next = [...attachRef.current];
     for (const f of Array.from(list)) {
       if (next.length >= MAX_ATTACHMENTS) {
-        flash(`첨부는 ${MAX_ATTACHMENTS}개까지입니다`);
+        flash(t("첨부는 {n}개까지입니다", { n: MAX_ATTACHMENTS }));
         break;
       }
       try {
@@ -254,11 +264,12 @@ export default function App() {
     <div className="app">
       <header className="bar">
         {mods.sessions !== false ? (
-          <button type="button" className="icon-btn" onClick={() => setDrawer(true)} aria-label="대화 기록" title="대화 기록" data-testid="open-history">
+          <button type="button" className="icon-btn" onClick={() => setDrawer(true)} aria-label={t("대화 기록")} title={t("대화 기록")} data-testid="open-history">
             <History size={16} aria-hidden />
           </button>
         ) : null}
         <div className="bar__title">
+          {logo ? <img className="bar__logo" src={logo} alt="" width={18} height={18} data-testid="profile-logo" /> : null}
           <strong>{title}</strong>
           {profile ? (
             <span className="badge" data-testid="profile-badge" title={profile.description ?? ""}>
@@ -268,40 +279,40 @@ export default function App() {
         </div>
         <span
           className="bar__provider"
-          title={active ? `${active.name} · ${active.model}` : "provider 상태 확인 불가"}
+          title={active ? `${active.name} · ${active.model}` : t("provider 상태 확인 불가")}
           data-testid="provider-state"
           data-ready={active?.ready ? "true" : "false"}
         >
           <span className={active?.ready ? "dot dot--on" : "dot"} aria-hidden />
-          <span className="bar__model">{active ? active.model || active.name : "오프라인"}</span>
+          <span className="bar__model">{active ? active.model || active.name : t("오프라인")}</span>
         </span>
-        <button type="button" className="icon-btn" onClick={newChat} aria-label="새 대화" title="새 대화" data-testid="new-chat">
+        <button type="button" className="icon-btn" onClick={newChat} aria-label={t("새 대화")} title={t("새 대화")} data-testid="new-chat">
           <Plus size={16} aria-hidden />
         </button>
-        <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label="설정" title="설정" data-testid="open-settings">
+        <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label={t("설정")} title={t("설정")} data-testid="open-settings">
           <Cog size={16} aria-hidden />
         </button>
       </header>
 
       {bootError ? (
         <div className="banner banner--error" role="alert">
-          백엔드에 연결하지 못했습니다: {bootError}
+          {t("백엔드에 연결하지 못했습니다: {e}", { e: bootError })}
         </div>
       ) : null}
       {active && !active.ready ? (
         <div className="banner" data-testid="provider-missing">
-          모델 연결이 아직 설정되지 않았습니다.{" "}
+          {t("모델 연결이 아직 설정되지 않았습니다.")}{" "}
           <button type="button" className="link" onClick={() => setSettings(true)}>
-            설정 열기
+            {t("설정 열기")}
           </button>
         </div>
       ) : null}
       {pending.length ? (
         <div className="banner" data-testid="pending-approval">
-          이 대화는 <strong>{pending[0].tools?.[0]?.name ?? "도구"}</strong> 승인을 기다리고 있습니다.
+          {t("이 대화는 {tool} 승인을 기다리고 있습니다.", { tool: pending[0].tools?.[0]?.name ?? t("도구") })}
           {(pending[0].allowed_decisions?.length ? pending[0].allowed_decisions : ["approve", "reject"]).map((d) => (
             <button key={d} type="button" className={d === "approve" ? "btn btn--primary" : "btn"} onClick={() => void decidePending(d)}>
-              {DECISION_LABELS[d] ?? d}
+              {DECISION_LABELS[d] ? t(DECISION_LABELS[d]) : d}
             </button>
           ))}
         </div>
@@ -329,23 +340,23 @@ export default function App() {
             files={files}
           />
         ) : (
-          <div className="empty muted">{bootError ? "" : "불러오는 중…"}</div>
+          <div className="empty muted">{bootError ? "" : t("불러오는 중…")}</div>
         )}
       </main>
 
       {drawer ? (
-        <div className="sheet sheet--left" role="dialog" aria-label="대화 기록" data-testid="history">
+        <div className="sheet sheet--left" role="dialog" aria-label={t("대화 기록")} data-testid="history">
           <div className="sheet__backdrop" onClick={() => setDrawer(false)} />
           <div className="sheet__panel">
             <header className="sheet__head">
-              <strong>대화 기록</strong>
-              <button type="button" className="icon-btn" onClick={() => setDrawer(false)} aria-label="닫기">
+              <strong>{t("대화 기록")}</strong>
+              <button type="button" className="icon-btn" onClick={() => setDrawer(false)} aria-label={t("닫기")}>
                 <X size={15} aria-hidden />
               </button>
             </header>
             <div className="sheet__body">
               <button type="button" className="btn btn--primary wide" onClick={newChat}>
-                새 대화
+                {t("새 대화")}
               </button>
               <ul className="sessions">
                 {sessions.map((s) => (
@@ -358,14 +369,14 @@ export default function App() {
                         void openThread(s.thread_id);
                       }}
                     >
-                      <span className="session__title">{s.title || "제목 없음"}</span>
+                      <span className="session__title">{s.title || t("제목 없음")}</span>
                       <span className="muted small">
-                        {new Date(s.updated_at * (s.updated_at < 1e12 ? 1000 : 1)).toLocaleString()} · {s.turns}턴
+                        {new Date(s.updated_at * (s.updated_at < 1e12 ? 1000 : 1)).toLocaleString()} · {t("{n}턴", { n: s.turns })}
                       </span>
                     </button>
                   </li>
                 ))}
-                {sessions.length === 0 ? <li className="muted small">저장된 대화가 없습니다</li> : null}
+                {sessions.length === 0 ? <li className="muted small">{t("저장된 대화가 없습니다")}</li> : null}
               </ul>
             </div>
           </div>

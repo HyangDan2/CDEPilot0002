@@ -18,6 +18,7 @@ import remarkGfm from "remark-gfm";
 import { approvalStore, DECISION_LABELS } from "../chai/approvals";
 import type { RunObservation } from "../chai/adapter";
 import type { ChaiAttachment } from "../chai/client";
+import { t } from "./i18n";
 
 const REMARK = [remarkGfm];
 
@@ -65,8 +66,8 @@ function ToolRow(props: ToolCallMessagePartProps) {
       : part.status?.type === "running" || (part.result === undefined && !part.isError)
         ? "running"
         : "done";
-  const label = { waiting: "승인 대기", error: rejected ? "거절됨" : "실패", running: "실행 중", done: "완료" }[state];
-  const name = part.toolName === "write_todos" ? "작업 계획" : part.toolName;
+  const label = t({ waiting: "승인 대기", error: rejected ? "거절됨" : "실패", running: "실행 중", done: "완료" }[state]);
+  const name = part.toolName === "write_todos" ? t("작업 계획") : part.toolName;
   return (
     <div className={`tool tool--${state}`} data-testid="tool-row" data-tool-name={part.toolName} data-state={state}>
       <button type="button" className="tool__head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
@@ -89,7 +90,7 @@ const AssistantMessage = () => (
   <MessagePrimitive.Root className="msg msg--assistant" data-testid="msg-assistant">
     <MessagePrimitive.Parts components={{ Text, tools: { Fallback: ToolRow } }} />
     <ActionBarPrimitive.Root className="msg__actions" hideWhenRunning autohide="not-last">
-      <ActionBarPrimitive.Copy className="icon-btn" aria-label="복사" title="복사">
+      <ActionBarPrimitive.Copy className="icon-btn" aria-label={t("복사")} title={t("복사")}>
         <Copy size={13} aria-hidden />
       </ActionBarPrimitive.Copy>
     </ActionBarPrimitive.Root>
@@ -115,7 +116,7 @@ export function ApprovalBar() {
         return (
           <div className="approval" key={item.key}>
             <span className="approval__text">
-              <strong>{tool?.name ?? "도구"}</strong> 실행을 승인할까요?
+              {t("{tool} 실행을 승인할까요?", { tool: tool?.name ?? t("도구") })}
               <span className="approval__args">{argHint(tool?.args)}</span>
             </span>
             <span className="approval__actions">
@@ -127,7 +128,7 @@ export function ApprovalBar() {
                   onClick={() => approvalStore.resolve(item.key, d)}
                   data-testid={`approval-${d}`}
                 >
-                  {DECISION_LABELS[d] ?? d}
+                  {DECISION_LABELS[d] ? t(DECISION_LABELS[d]) : d}
                 </button>
               ))}
             </span>
@@ -164,11 +165,11 @@ export function RunLine({ obs }: { obs: RunObservation | null }) {
   if (obs.phase === "error")
     return (
       <div className="runline runline--error" data-testid="run-error" role="alert">
-        {obs.error ?? "실행 오류"}
+        {obs.error ?? t("실행 오류")}
       </div>
     );
-  if (obs.phase === "cancelled") return <div className="runline">중단됨</div>;
-  const label = obs.phase ? PHASE[obs.phase] : undefined;
+  if (obs.phase === "cancelled") return <div className="runline">{t("중단됨")}</div>;
+  const label = obs.phase && PHASE[obs.phase] ? t(PHASE[obs.phase]) : undefined;
   if (!label) return null;
   return (
     <div className="runline" data-testid="run-phase">
@@ -210,7 +211,7 @@ export function Chat(props: {
               {props.attachments.map((a) => (
                 <span className="chip chip--file" key={a.name}>
                   {a.name}
-                  <button type="button" aria-label={`${a.name} 빼기`} onClick={() => props.onRemoveAttachment(a.name)}>
+                  <button type="button" aria-label={t("{name} 빼기", { name: a.name })} onClick={() => props.onRemoveAttachment(a.name)}>
                     <X size={11} aria-hidden />
                   </button>
                 </span>
@@ -219,7 +220,7 @@ export function Chat(props: {
           ) : null}
           <div className="composer__row">
             {props.canAttach ? (
-              <label className="icon-btn" title="파일 첨부" aria-label="파일 첨부">
+              <label className="icon-btn" title={t("파일 첨부")} aria-label={t("파일 첨부")}>
                 <Paperclip size={15} aria-hidden />
                 <input
                   type="file"
@@ -239,17 +240,17 @@ export function Chat(props: {
               rows={1}
               maxRows={8}
               submitMode="enter"
-              placeholder="메시지 입력 (Shift+Enter 줄바꿈)"
+              placeholder={t("메시지 입력 (Shift+Enter 줄바꿈)")}
               autoFocus
               data-testid="composer-input"
             />
             <ThreadPrimitive.If running>
-              <ComposerPrimitive.Cancel className="icon-btn icon-btn--solid" aria-label="중단" title="중단" data-testid="composer-cancel">
+              <ComposerPrimitive.Cancel className="icon-btn icon-btn--solid" aria-label={t("중단")} title={t("중단")} data-testid="composer-cancel">
                 <Square size={13} aria-hidden />
               </ComposerPrimitive.Cancel>
             </ThreadPrimitive.If>
             <ThreadPrimitive.If running={false}>
-              <ComposerPrimitive.Send className="icon-btn icon-btn--solid" aria-label="전송" title="전송" data-testid="composer-send">
+              <ComposerPrimitive.Send className="icon-btn icon-btn--solid" aria-label={t("전송")} title={t("전송")} data-testid="composer-send">
                 <ArrowUp size={15} aria-hidden />
               </ComposerPrimitive.Send>
             </ThreadPrimitive.If>
