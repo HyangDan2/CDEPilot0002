@@ -134,6 +134,11 @@ jobs:
         run: |
           mkdir -p .release/clean && tar -xzf .release/out/MicroAgent-$V-linux-x64-headless.tar.gz -C .release/clean
           bash scripts/release/smoke-clean-container.sh .release/clean/micro-agent .release/out/smoke-clean-container.json
+      - name: Resource benchmark (QA-16, frozen headless, scripted mock provider)
+        run: |
+          python scripts/release/benchmark.py apps/desktop/sidecar/micro-agent .release/out/qa16-benchmark-linux.json --runs 10 \
+            --asset .release/out/MicroAgent-$V-linux-x64-headless.tar.gz --asset .release/out/MicroAgent-$V-web.zip \
+            --asset .release/out/MicroAgent-$V-offline.zip
       - uses: actions/upload-artifact@v4
         with:
           name: linux
