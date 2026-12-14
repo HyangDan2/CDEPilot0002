@@ -1,0 +1,6 @@
+# Keep LF everywhere so upstream blob hashes and patches match on Windows checkouts.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.zip binary
