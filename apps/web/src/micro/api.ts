@@ -33,6 +33,8 @@ export type ProfileUi = {
   density?: "compact" | "comfortable";
   theme?: "mono-light" | "mono-dark" | "system";
   suggestions?: string[];
+  locale?: "ko-KR" | "en-US";
+  logo?: string;
 };
 
 export type ActiveProfile = {
@@ -110,4 +112,11 @@ export async function downloadUrl(url: string, name: string): Promise<void> {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+/** Profile logo as an object URL (token-aware); null when the profile has none. */
+export async function profileLogoUrl(): Promise<string | null> {
+  const res = await call("/v1/profile/logo");
+  if (!res.ok) return null;
+  return URL.createObjectURL(await res.blob());
 }

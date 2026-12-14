@@ -1,10 +1,15 @@
 {
-  "contract_version": "1.0.0",
+  "contract_version": "1.1.0",
+  "changelog": [
+    {"version": "1.0.0", "date": "2026-12-14", "change": "frozen at Phase 00"},
+    {"version": "1.1.0", "date": "2026-12-14", "change": "additive: AgentProfile.ui.locale, AgentProfile.ui.logo, GET /v1/profile/logo; 1.0.0 clients and profiles stay valid"}
+  ],
   "transport": "HTTP JSON + SSE (text/event-stream, `event:` = type, `data:` = StreamEvent JSON)",
   "endpoints": [
     {"method": "GET", "path": "/healthz", "response": "object"},
     {"method": "GET", "path": "/v1/capabilities", "response": "Capability"},
     {"method": "GET", "path": "/v1/profile", "response": "AgentProfile"},
+    {"method": "GET", "path": "/v1/profile/logo", "response": "binary (image/svg+xml or image/png); 404 when the profile has no logo"},
     {"method": "GET", "path": "/v1/providers", "response": "ProviderSettings"},
     {"method": "GET", "path": "/v1/settings", "response": "object"},
     {"method": "PUT", "path": "/v1/settings", "request": "object", "response": "object"},

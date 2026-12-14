@@ -139,3 +139,14 @@ def test_provider_error_is_reported(backend):
 def test_invalid_request_rejected(backend):
     with backend.client() as c:
         assert c.post("/v1/runs", json={"message": ""}).status_code == 422
+
+
+def test_profile_logo_endpoint(backend):
+    with backend.client() as c:
+        r = c.get("/v1/profile/logo")
+        if backend.name == "mock":
+            assert r.status_code == 404
+        else:
+            assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+            assert r.headers.get("x-content-type-options") == "nosniff"
+            assert c.get("/v1/profile").json()["ui"]["locale"] == "ko-KR"

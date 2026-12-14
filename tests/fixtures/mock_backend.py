@@ -25,7 +25,7 @@ from contract import CONTRACT_VERSION  # noqa: E402
 
 PROFILE = {"schema": "micro-agent-profile/v1", "id": "mock", "name": "Mock Profile",
            "modules": {"attachments": True, "artifacts": True, "sessions": True, "mcp": False},
-           "ui": {"title": "Micro Agent (mock)", "density": "compact", "welcome": "mock backend",
+           "ui": {"title": "Micro Agent (mock)", "density": "compact", "welcome": "mock backend", "locale": "ko-KR",
                   "suggestions": ["CALL calc", "APPROVE write"]}}
 
 
@@ -53,6 +53,10 @@ def create_app() -> FastAPI:
                 "modules": {"chat": True, "attachments": True, "artifacts": True, "sessions": True, "mcp": False,
                             "shell": False}, "mcp_transports": [], "unsupported": ["shell", "execute"],
                 "active_profile": "mock"}
+
+    @app.get("/v1/profile/logo")
+    async def profile_logo():
+        raise HTTPException(status_code=404, detail="the active profile has no logo")
 
     @app.get("/v1/profile")
     async def profile():
