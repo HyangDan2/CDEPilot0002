@@ -1,0 +1,36 @@
+# Reference profile 1: General Agent (default). Secrets never go here.
+schema: micro-agent-profile/v1
+id: general
+name: General Agent
+description: Compact multi-step assistant. Can read attachments and create downloadable files (writes need approval).
+system_prompt_file: system.md
+provider:
+  name: nvidia              # key comes from Settings or NVIDIA_API_KEY, never from this file
+modules:
+  attachments: true
+  artifacts: true
+  sessions: true
+  mcp: false
+  workspace: false
+  memory: false
+  subagents: false
+  skills: false
+tools:
+  allow: [write_todos, calc, word_count, ls, read_file, glob, grep, write_file, edit_file]
+  approval_required: [write_file, edit_file, delete]
+limits:
+  max_steps: 40
+  max_tokens: 2048
+  request_timeout_s: 120
+security:
+  shell: false
+  filesystem: none
+  allow_settings_edit: true
+ui:
+  title: Micro Agent
+  density: compact
+  theme: system
+  welcome: 무엇을 도와드릴까요?
+  suggestions:
+    - 첨부한 문서를 세 줄로 요약해 줘
+    - 1234 * 5678 을 계산하고 검산해 줘
