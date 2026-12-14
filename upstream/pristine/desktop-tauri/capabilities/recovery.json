@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/acl/capability",
+  "identifier": "chai-local-recovery",
+  "description": "FIX-05: 셸이 소유한 로컬 복구 페이지에만 backend 상태/재시작 명령 2종을 허용한다. 로컬 오리진에는 파일 선택·저장 등 기능 명령을 부여하지 않는다.",
+  "windows": ["main"],
+  "local": true,
+  "permissions": [
+    "core:default",
+    "allow-chai-backend-status",
+    "allow-chai-restart-backend"
+  ]
+}

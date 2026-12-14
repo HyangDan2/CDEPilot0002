@@ -35,8 +35,24 @@ def cmd_serve(a) -> int:
     app, ctx = build(a.profile, a.data_dir, "" if a.no_web else a.web_dir)
     port = a.port or int(os.environ.get("CHAI_HOST_PORT", "8787"))
     logging.getLogger("micro_backend").info("profile=%s data=%s port=%s", ctx["profile"].id, ctx["data"], port)
-    uvicorn.run(app, host=a.host, port=port, log_level=a.log_level, access_log=False)
+    server = uvicorn.Server(uvicorn.Config(app, host=a.host, port=port, log_level=a.log_level, access_log=False))
+    if os.environ.get("CHAI_PRODUCT", "").strip().upper() == "CHAI":
+        # Desktop sidecar lifecycle (same contract as CHAI host_entry.py): the shell owns our stdin;
+        # EOF (shell exit, crash or kill) means shut down cleanly so SQLite is closed.
+        threading.Thread(target=_watch_parent_pipe, args=(server,), name="parent-pipe", daemon=True).start()
+    server.run()
     return 0
+
+
+def _watch_parent_pipe(server) -> None:
+    try:
+        while sys.stdin is not None and sys.stdin.buffer.read(1):
+            pass
+    except Exception:  # noqa: BLE001 - a broken pipe is also a stop signal
+        pass
+    while not getattr(server, "started", False) and not server.should_exit:
+        time.sleep(0.1)
+    server.should_exit = True
 
 
 def _events(resp):
@@ -174,7 +190,8 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="start the backend (serves the web UI when bundled)")
     s.add_argument("--profile"); s.add_argument("--data-dir"); s.add_argument("--web-dir")
-    s.add_argument("--no-web", action="store_true"); s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--no-web", action="store_true")
+    s.add_argument("--host", default=os.environ.get("CHAI_HOST_BIND", "127.0.0.1"))
     s.add_argument("--port", type=int); s.add_argument("--log-level", default="info")
     r = sub.add_parser("run", help="headless one-shot run; prints the answer")
     r.add_argument("message", help="prompt text, or - for stdin"); r.add_argument("--profile")

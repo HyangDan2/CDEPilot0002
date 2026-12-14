@@ -235,6 +235,123 @@
           "status": "unmodified"
         }
       }
+    },
+    {
+      "name": "desktop-shell/tauri",
+      "import_method": "vendored source + minimal patch",
+      "scope": "mapped_files",
+      "upstream_path": "apps/desktop/src-tauri",
+      "pristine_path": "upstream/pristine/desktop-tauri",
+      "local_path": "apps/desktop/src-tauri",
+      "patch_file": "upstream/patches/desktop-shell.patch",
+      "purpose": "Tauri 2 shell: starts the sidecar on a free loopback port, health wait, recovery page, IPC (chai_* commands kept for the web adapter)",
+      "source_file_mapping": {
+        "Cargo.lock": {
+          "upstream_path": "apps/desktop/src-tauri/Cargo.lock",
+          "upstream_blob_sha": "da252ee83b37972bcc1bfa887a5fe3ce5a2211e3",
+          "status": "patched",
+          "patches": [
+            "MD-P04"
+          ]
+        },
+        "Cargo.toml": {
+          "upstream_path": "apps/desktop/src-tauri/Cargo.toml",
+          "upstream_blob_sha": "47e6b9270a3d8456df48d5e331b8ead4f15ac229",
+          "status": "patched",
+          "patches": [
+            "MD-P04"
+          ]
+        },
+        "build.rs": {
+          "upstream_path": "apps/desktop/src-tauri/build.rs",
+          "upstream_blob_sha": "5af00e1993f55223783f87616c0f86b9868744c0",
+          "status": "unmodified"
+        },
+        "capabilities/default.json": {
+          "upstream_path": "apps/desktop/src-tauri/capabilities/default.json",
+          "upstream_blob_sha": "0669ad881be4fa7c1aa3f03d8b4389476a7c8307",
+          "status": "unmodified"
+        },
+        "capabilities/recovery.json": {
+          "upstream_path": "apps/desktop/src-tauri/capabilities/recovery.json",
+          "upstream_blob_sha": "56f17803bdf46274abba76ca2c1dbbaff85f8c8f",
+          "status": "unmodified"
+        },
+        "dist/index.html": {
+          "upstream_path": "apps/desktop/src-tauri/dist/index.html",
+          "upstream_blob_sha": "e29ef9ad52c235bb4d1a1d026687148757a681f4",
+          "status": "patched",
+          "patches": [
+            "MD-P03"
+          ]
+        },
+        "dist/recovery.html": {
+          "upstream_path": "apps/desktop/src-tauri/dist/recovery.html",
+          "upstream_blob_sha": "ba0d0ab2e1bf6f9a86324363556f0dd58861cdf2",
+          "status": "patched",
+          "patches": [
+            "MD-P03"
+          ]
+        },
+        "src/main.rs": {
+          "upstream_path": "apps/desktop/src-tauri/src/main.rs",
+          "upstream_blob_sha": "beae4f75ce5febec54582fe0ef57c4d5e65fb1ab",
+          "status": "patched",
+          "patches": [
+            "MD-P02"
+          ]
+        },
+        "tauri.conf.json": {
+          "upstream_path": "apps/desktop/src-tauri/tauri.conf.json",
+          "upstream_blob_sha": "eb3ef7bdb0e14d933c23995155afb3a4ce8c9c72",
+          "status": "patched",
+          "patches": [
+            "MD-P01"
+          ]
+        },
+        "tauri.windows.conf.json": {
+          "upstream_path": "apps/desktop/src-tauri/tauri.windows.conf.json",
+          "upstream_blob_sha": "41aa32275be8e498cc44f3634b508cb32a48a2a4",
+          "status": "patched",
+          "patches": [
+            "MD-P01"
+          ]
+        }
+      },
+      "local_additions": [
+        {
+          "path": "icons/*",
+          "purpose": "Micro Agent monochrome icons generated from apps/desktop/build/icon-1024.png"
+        }
+      ]
+    },
+    {
+      "name": "desktop-package",
+      "import_method": "vendored manifest + minimal patch",
+      "scope": "mapped_files",
+      "upstream_path": "apps/desktop",
+      "pristine_path": "upstream/pristine/desktop-package",
+      "local_path": "apps/desktop",
+      "patch_file": "upstream/patches/desktop-package.patch",
+      "purpose": "same Tauri CLI (2.9.4) as upstream",
+      "source_file_mapping": {
+        "package-lock.json": {
+          "upstream_path": "apps/desktop/package-lock.json",
+          "upstream_blob_sha": "617230b564acbc4b948405d55daa6421284d1cac",
+          "status": "patched",
+          "patches": [
+            "MD-P04"
+          ]
+        },
+        "package.json": {
+          "upstream_path": "apps/desktop/package.json",
+          "upstream_blob_sha": "27c7bc485446fa4d12c4bd81b819e3d672d30274",
+          "status": "patched",
+          "patches": [
+            "MD-P04"
+          ]
+        }
+      }
     }
   ],
   "package_dependencies": {
@@ -308,6 +425,30 @@
       "module": "web-package",
       "file": "package-lock.json",
       "purpose": "one tarball URL moved from a regional npm mirror to registry.npmjs.org (same integrity hash)"
+    },
+    {
+      "id": "MD-P01",
+      "module": "desktop-shell/tauri",
+      "file": "tauri.conf.json, tauri.windows.conf.json",
+      "purpose": "product name, identifier, compact window size, sidecar resource path; Windows build is portable (--no-bundle) with optional NSIS"
+    },
+    {
+      "id": "MD-P02",
+      "module": "desktop-shell/tauri",
+      "file": "src/main.rs",
+      "purpose": "sidecar binary micro-agent; portable data dir next to the exe (portable.flag or MICRO_PORTABLE=1); product name in messages"
+    },
+    {
+      "id": "MD-P03",
+      "module": "desktop-shell/tauri",
+      "file": "dist/index.html, dist/recovery.html",
+      "purpose": "boot and recovery pages show the product name"
+    },
+    {
+      "id": "MD-P04",
+      "module": "desktop-shell/tauri + desktop-package",
+      "file": "Cargo.toml, Cargo.lock, package.json, package-lock.json",
+      "purpose": "crate/package name and version only (dependency set unchanged)"
     }
   ],
   "adapter_inventory": [
@@ -325,6 +466,11 @@
       "path": "apps/desktop/src-tauri",
       "kind": "lifecycle adapter",
       "does": "Tauri shell + backend sidecar process lifecycle (vendored from CHAI apps/desktop)"
+    },
+    {
+      "path": "apps/desktop/build (micro-agent.spec, sidecar_entry.py, build-sidecar.sh, prep-bundle.sh) + micro_backend/cli.py parent-pipe watchdog",
+      "kind": "lifecycle adapter",
+      "does": "freezes micro_backend as the desktop sidecar and headless binary; stops cleanly when the shell closes stdin (same contract as CHAI host_entry.py)"
     }
   ],
   "last_verification": {
