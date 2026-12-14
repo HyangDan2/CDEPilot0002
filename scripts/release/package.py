@@ -104,7 +104,7 @@ def headless(out: Path) -> int:
     return 0
 
 
-KIND = [("portable.zip", "windows-portable-desktop"), ("headless", "headless"), ("offline", "offline-bundle"),
+KIND = [("DEPENDENCY_LICENSE", "license-inventory"), ("portable.zip", "windows-portable-desktop"), ("headless", "headless"), ("offline", "offline-bundle"),
         ("web.zip", "web-bundle"), ("UAT", "uat-checklist")]
 
 

@@ -1,0 +1,31 @@
+{
+  "qa": "QA-01",
+  "title": "upstream regression: CHAI's own B0.3 checks against the vendored, patched engine",
+  "upstream": "HyangDan2/QBPilot0001 @ 3b0f9347131b (v0.3.0-rc.3), scripts read-only from benchmarks/b03/e2e",
+  "provider": "upstream deterministic mock LLM (not live)",
+  "runs": {
+    "b03_e2e.py vendored engine (packages/common-engine)": {
+      "pass": 30,
+      "fail": [
+        "FAIL S01 기존 B0.2 데이터 보존(세션 2행·제목, override 0, 재기동 반복) — {\"before\": [], \"after\": [], \"titles\": [], \"overrides\": 0, \"ok\": false}"
+      ],
+      "summary": [
+        "B0.3 E2E: 30/31 PASS (mock LLM, live NOT-RUN)"
+      ]
+    },
+    "b03_e2e.py pristine upstream engine (baseline)": {
+      "pass": 30,
+      "fail": [
+        "FAIL S01 기존 B0.2 데이터 보존(세션 2행·제목, override 0, 재기동 반복) — {\"before\": [], \"after\": [], \"titles\": [], \"overrides\": 0, \"ok\": false}"
+      ],
+      "summary": [
+        "B0.3 E2E: 30/31 PASS (mock LLM, live NOT-RUN)"
+      ]
+    },
+    "b03_rc_contract_check.py vendored engine": {
+      "status": "PASS"
+    }
+  },
+  "note": "S01 legacy-data check needs a B0.2 data folder that lives outside the upstream repo (win-work/b02-e2e/data); it fails the same way on the pristine engine, so it is an absent fixture, not a regression.",
+  "verdict": "PASS: vendored engine matches the pristine upstream result on every check (30/31 each; the one miss is the same absent fixture on both)"
+}

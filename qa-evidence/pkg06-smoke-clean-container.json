@@ -1,0 +1,24 @@
+{
+  "image": "ubuntu:24.04",
+  "checks": {
+    "clean_image_has_no_runtimes": {
+      "pass": true,
+      "detail": "ubuntu:24.04: no python/node/npm/gcc"
+    },
+    "info": {
+      "pass": true,
+      "detail": "],\n    \"unsupported\": [\n      \"shell\",\n      \"execute\"\n    ]\n  },\n  \"resources\": \"/opt/micro-agent/_internal\",\n  \"data_dir\": \"/tmp/micro\",\n  \"portable\": false\n}"
+    },
+    "tool_call_run": {
+      "pass": true,
+      "detail": "tpx2 HTTP Request: POST http://127.0.0.1:59299/v1/chat/completions \"HTTP/1.1 200 OK\"\nRESULT: words=3 chars=5 sentences=1thread: bcc42913043a4c389c639a3177ea26bb"
+    },
+    "serve_healthz": {
+      "pass": true,
+      "detail": "서 제외\"},\"generation\":{\"temperature\":0.2,\"max_tokens\":2048,\"request_timeout_s\":120.0,\"stream_usage\":true},\"recall\":{\"chunks\":0,\"indexed_at\":null,\"namespaces\":{}}}"
+    }
+  },
+  "passed": true,
+  "note": "scripted mock provider on the host loopback; not a live provider",
+  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+}

@@ -1,0 +1,196 @@
+# Micro Agent R1.0 릴리스 QA 및 UAT 보고서
+
+WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.1 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`)
+
+**최종 상태: BLOCKED.** 실제 LLM Provider로 하는 필수 Live 검증(Gate 02, QA-03)이 키가 없어 실행되지 않았습니다. 이를 뺀 엔지니어링 게이트는 모두 통과했고, Release Candidate 번들은 만들어져 Draft Release에 올라가 있습니다. Provider가 준비되면 Live 테스트만 다시 돌리면 됩니다(9장).
+
+판정 원칙: Mock 결과는 Live PASS로 올리지 않았고, CI 빌드 성공은 실제 GUI PASS로 세지 않았으며, Deferred는 PASS로 집계하지 않았습니다.
+
+## 1. 게이트 결과
+
+| Gate | 결과 | 근거 |
+|---|---|---|
+| Gate 00 업스트림 선정·계약 동결 | PASS | CHAI 선정(가중 96 대 50), Hard Filter 통과, 계약 1.0.0 동결, 독립 기동 PoC |
+| Gate 01 엔진 포팅·Compact UI | PASS | 엔진 단독 실행, Mock UI E2E, 계약 정합성(mock·실제 백엔드 동일 검사), 계보 검증, 신규 Agent Loop 0 |
+| Gate 02 Live 런타임 통합 | **BLOCKED** | E2E-01~12 PASS(결정적 mock LLM), MCPilot0001 상호운용 PASS(로컬, mock이 호출 유도). 필수 Live 실행은 승인된 Provider 키 부재로 미실행 |
+| Gate 03 프로필 플랫폼 | PASS | 프로필만으로 2종 구성, 제품별 엔진 수정 0, 검증·런타임 권한·비밀 분리 PASS |
+| Gate 04 독립 배포 | PASS | PKG-01~08 PASS, PKG-09~11 DEFERRED TO PO UAT(6장) |
+| Gate 05 교차 QA | QA-03만 BLOCKED, 나머지 PASS | 3장. Critical 0, High 0 |
+
+## 2. 테스트 실행 결과
+
+최종 후보 계열 커밋(beta `e6c7fc7` 이후)에서 실행한 결과입니다.
+
+| 묶음 | 결과 | 비고 |
+|---|---|---|
+| pytest 전체 (unit, integration, e2e) | 71 passed, 3 skipped | skipped 3건은 Live 테스트(키 없음, BLOCKED) |
+| Unit (프로필, 정책, 계약 호환, 아키텍처 가드) | 27 PASS | `tests/unit` |
+| Contract (mock 백엔드와 실제 백엔드에 같은 검사) | 20 PASS | `tests/integration/test_contract.py` |
+| Product E2E E2E-01~12 (+09b, 12b) | 14 PASS | 실제 백엔드, 결정적 mock LLM |
+| 프로필 런타임·MCPilot 상호운용 | 7 PASS | stdio와 Streamable HTTP |
+| UI 클라이언트 E2E (웹 클라이언트 모듈을 mock·실제 백엔드에 구동) | 2 PASS | Mock UI E2E |
+| 웹 번들 제공 | 1 PASS | |
+| 웹 `tsc --noEmit`, `npm run build` | PASS | |
+| 업스트림 자체 검사 (QA-01) | 30/31, 원본과 동일 | 3장 QA-01 |
+| CI `ci.yml` (Linux) | success | 계보 검증 + pytest + 웹 빌드 |
+| `release-rc.yml` run 49360466285 | Windows success, Linux success | PKG 증거, QA-16 |
+
+### 2.1 E2E 시나리오
+
+| ID | 내용 | 결과 |
+|---|---|---|
+| E2E-01 | 일반 대화 스트리밍 | PASS (mock) |
+| E2E-02 | 여러 턴 문맥 유지 | PASS (mock) |
+| E2E-03 | 여러 도구 다단계 작업 | PASS (mock) · Live BLOCKED |
+| E2E-04 | MCP 연결과 도구 발견 | PASS (MCPilot0001 stdio, HTTP) |
+| E2E-05 | MCP 도구 목록 갱신 | PASS |
+| E2E-06 | 첨부 분석 | PASS |
+| E2E-07 | Artifact 생성·다운로드(승인 후) | PASS |
+| E2E-08 | 실행 중지 | PASS |
+| E2E-09 | 도구 실패와 복구(스키마 위반, MCP 0 나누기) | PASS |
+| E2E-10 | 프로세스 재시작 후 세션·승인 대기 복원 | PASS |
+| E2E-11 | 허용되지 않은 도구 차단 | PASS |
+| E2E-12 | Provider 오류(HTTP 오류, 접속 불가) | PASS |
+
+## 3. 교차 QA 매트릭스 (QA-01~18)
+
+| QA | 결과 | 증거 |
+|---|---|---|
+| QA-01 업스트림 회귀 | PASS | `qa-evidence/qa01-upstream-regression.json`. 업스트림 B0.3 E2E를 포팅 엔진에 그대로 실행 30/31, 원본 엔진도 30/31로 같은 결과. 빠진 1건(S01)은 업스트림 저장소 밖의 B0.2 데이터 폴더가 필요한 검사라 두 엔진 모두 같은 이유로 실패. `b03_rc_contract_check.py` PASS |
+| QA-02 단일 런타임 | PASS | `tests/unit/test_architecture.py`: Agent Loop 생성은 `packages/common-engine` 안에만 있음, 제품 코드가 mock을 import하지 않음 |
+| QA-03 Live 다단계 | **BLOCKED** | `tests/e2e/test_live.py` 3건이 키 부재로 미실행. Mock 다단계는 PASS지만 Live로 세지 않음 |
+| QA-04 MCP 상호운용 | PASS (로컬) | MCPilot0001 @ `9ba9064`을 테스트 환경에서 빌드해 stdio와 Streamable HTTP로 도구 발견·호출. MCPilot0001이 비공개 저장소라 CI에서는 이 테스트를 건너뜀 |
+| QA-05 동적 도구 목록 | PASS | E2E-05, 업스트림 S04 검사 |
+| QA-06 중지·복구 | PASS | E2E-08, E2E-09, 계약 cancel 검사 |
+| QA-07 세션 유지 | PASS | E2E-10 |
+| QA-08 첨부·산출물 | PASS | E2E-06, E2E-07 |
+| QA-09 파일·도구 권한 | PASS | E2E-11, 숨긴 도구 실행 거부, 꺼진 모듈 403, shell 프로필 로드 거부 |
+| QA-10 비밀 보호 | PASS | 프로필 비밀 거부, 설정이 프로필 키를 덮지 못함, 응답·오류 마스킹, 토큰 없는 `/healthz`는 생존 여부만 |
+| QA-11 데스크톱·모바일 UI | 엔지니어링 PASS, 실화면 DEFERRED TO PO UAT | UI 클라이언트 E2E PASS, 반응형 CSS 빌드 PASS. 이 환경에서는 브라우저 자동화 설치가 허용되지 않아 화면 확인은 못 함 → UAT-01, UAT-02, UAT-12 |
+| QA-12 독립 패키징 | PASS | PKG-01~08 |
+| QA-13 깨끗한 환경 실행 | PASS | PKG-06 (Python·Node·gcc 없는 ubuntu:24.04 컨테이너). 깨끗한 Windows 실기는 UAT-01 |
+| QA-14 프로필 이식 | PASS | 내보내기·가져오기 왕복, 경로 탈출 zip 거부, 두 참조 프로필 |
+| QA-15 업스트림 갱신 리허설 | PASS | `qa-evidence/qa15-upstream-update-rehearsal.json` (아래) |
+| QA-16 자원 측정 | PASS (측정 완료) | 4장 |
+| QA-17 계보 감사 | PASS | 5장 |
+| QA-18 계약 버전 호환 | PASS | 1.0.0 프로필과 이벤트가 1.1.0 스키마에서 유효(단위 테스트) |
+
+**QA-15 상세.** 실제 새 업스트림 버전은 없으므로 두 대체 방법을 모두 했고 구분해서 기록합니다.
+
+- 대체 A (실제 업스트림 변화): 직전 호환 커밋 `v0.3.0-rc.2` (`35a09c1`)의 엔진 위에 현재 패치를 적용 → CLEAN. 두 커밋 사이 업스트림 변화는 2개 파일, +98/−32줄.
+- 대체 B (합성 패치): 패치 범위 밖 변경은 CLEAN, 패치가 고치는 줄을 바꾼 합성 변경은 `agent.py`에서 CONFLICT로 감지. 리허설 후 저장소 변경 없음, `lineage verify` PASS(롤백 확인).
+- 재현: `bash scripts/sync-upstream/rehearse-qa15.sh <QBPilot0001 클론> v0.3.0-rc.2 out.json`
+
+**교차 검토(역할 분담).** Claude A 관점에서 B 영역(UI·백엔드 계약 일치, 상태 표시, 중지·오류, 데스크톱 수명주기, 설정·비밀, 패키징)을 계약 검사·UI 클라이언트 E2E·포터블 스모크로 확인했습니다. Claude B 관점에서 A 영역(런타임 API, MCP, 도구 실패 복구, 세션 복원, 권한, 독립 기동, 계보·신규 루프 여부)을 E2E·QA-01·QA-02·QA-17로 확인했습니다. 이 과정에서 고친 결함: 설정 잠금이 MCP 서버 추가·삭제에는 걸리지 않던 문제, 토큰이 있을 때 토큰 없이 `/healthz`가 설정 요약을 돌려주던 문제, Windows 체크아웃의 줄바꿈 때문에 계보 해시가 어긋나던 문제.
+
+## 4. 자원 측정 (QA-16)
+
+환경: GitHub `ubuntu-latest` 러너(Linux x86_64, 4 vCPU), frozen 헤드리스 번들, 결정적 mock Provider. 작업: `CALL calc {"expression": "6*7"}` 10회(도구 호출 1회 + 최종 답). 증거: `qa-evidence/qa16-benchmark-linux.json`.
+
+| 지표 | 값 |
+|---|---|
+| 시작 시간(`/healthz` 응답까지) | 0.89초 |
+| 대기 메모리(RSS) | 108.9 MB |
+| 실행 중 최대 메모리(RSS) | 141.9 MB |
+| 작업 지연(중앙값 / p90 / 최대) | 0.265 / 0.268 / 0.533초 |
+| 작업 성공률 | 10/10 |
+| 헤드리스 번들(풀린 크기 / tar.gz) | 151.2 MB / 69.0 MB |
+| Windows 포터블 zip / 헤드리스 zip | 45.3 MB / 42.5 MB |
+| 오프라인 번들 / 웹 번들 | 96.7 MB / 0.3 MB |
+| LLM 호출 수, 토큰 | 측정 안 함: mock이라 Live 수치가 아님 (Provider 연결 후 `test_live.py`가 run.end의 usage를 기록) |
+
+업스트림 비교: CHAI 원본은 데스크톱 RC 형태로만 배포돼 같은 조건의 비교 환경이 없어 생략했습니다(선택 항목). 지연은 mock 응답 기준이라 실제 모델 지연을 뜻하지 않습니다.
+
+## 5. 계보 감사 (QA-17)
+
+| 항목 | 결과 |
+|---|---|
+| 실행되는 Agent Runner | `chai_host/agent.py`의 Deep Agents `create_deep_agent` (원본 그대로, PyPI 0.7.46 고정) |
+| 도구 실행·컨텍스트 관리·복구 | Deep Agents·LangGraph 미들웨어와 체크포인트(원본), MCP는 `langchain-mcp-adapters` 0.3.2 |
+| 원본 파일 매핑 | `upstream/manifest.json` 5개 모듈 40개 파일, 원본 blob 해시 일치 (`lineage.py verify` PASS, Linux·Windows CI 모두) |
+| 로컬 패치 | common-engine 15개 중 4개 파일(191줄 패치, 모두 추가형), web-adapter 9개 중 2개, web-package 4개 중 2개, desktop-shell 10개 중 7개, desktop-package 2개 중 2개 |
+| 어댑터 역할 | `apps/backend/micro_backend`: 수명주기, 프로필→환경 변환, 게이트웨이(모듈 가드·토큰·로고). 실행 계획·도구 선택 없음 |
+| 중복 Agent Loop | 없음 (QA-02 가드) |
+| Mock 런타임의 제품 유입 | 없음 (mock은 `tests/fixtures`에만, 제품 코드 import 0) |
+
+AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적되며, 업스트림 저장소는 읽기만 했습니다.
+
+## 6. 배포 검증과 Deferred 항목
+
+| ID | 결과 | 증거 |
+|---|---|---|
+| PKG-01 웹 빌드·런타임 연결 | PASS | CI 웹 빌드, `test_backend_serves_web_bundle`, 포터블 스모크 web_ui_served |
+| PKG-02 Windows 포터블 빌드 | PASS | `qa-evidence/pkg02-smoke-windows-portable.json` (sidecar 기동·종료, 데이터 폴더 유지, 프로세스 수준) |
+| PKG-03 Windows 헤드리스 CLI | PASS | `qa-evidence/pkg03-smoke-headless-windows.json` (풀린 zip에서 도구 실행·이벤트·프로필·info) |
+| PKG-04 번들 구성·해시 | PASS | release-rc가 `CHECKSUMS.sha256` 생성 후 `sha256sum -c`로 확인 |
+| PKG-05 오프라인 의존성 무결성 | PASS | `qa-evidence/pkg05-08-verify-offline.json`: 네트워크를 끈 상태에서 휠 87개 설치, npm 오프라인 빌드, 실행 |
+| PKG-06 깨끗한 환경 실행 | PASS | `qa-evidence/pkg06-smoke-clean-container.json`: Python·Node·gcc 없는 ubuntu:24.04 |
+| PKG-07 헤드리스 실행 | PASS | `qa-evidence/pkg07-smoke-headless-linux.json` |
+| PKG-08 외부 인터넷 의존성 | PASS | 네트워크 격리 상태 확인, 웹 번들에 외부 CDN·폰트·스크립트·fetch 없음 |
+| PKG-09 실제 Windows GUI | DEFERRED TO PO UAT → UAT-01 | 아래 |
+| PKG-10 사내 폐쇄망 설치 | DEFERRED TO PO UAT → UAT-13 | 아래 |
+| PKG-11 Native IPC·OS 대화상자 | DEFERRED TO PO UAT → UAT-14 | 아래 |
+
+**PKG-09 → UAT-01.** 미검증 사유: 이 개발 환경과 CI 러너에는 화면이 있는 Windows 데스크톱이 없고, CI 스모크는 프로세스 수준까지만 확인합니다. 환경: Windows 10/11 x64, WebView2 런타임. 절차: 포터블 zip 해시 확인 → 압축 해제 → `Micro Agent.exe` 실행 → 창이 뜨고 첫 화면 문구가 보이는지 → 질문 하나 보내기 → 창 닫기 → 작업 관리자에서 `micro-agent.exe`가 남지 않았는지 확인 → 다시 실행해 이전 대화가 기록에 있는지 확인. 예상: 창 표시, 답 스트리밍, 종료 시 sidecar 함께 종료, 기록 유지. 실패 기준: 창이 비거나 열리지 않음, 백엔드 연결 오류, 종료 후 sidecar 잔존, 기록 소실.
+
+**PKG-10 → UAT-13.** 미검증 사유: 사내 폐쇄망과 내부 Provider는 이 환경에서 접근할 수 없습니다(인터넷 차단 상태 설치는 Linux 네임스페이스에서 PKG-05로 확인). 환경: 인터넷이 없는 사내 PC, Python 3.13, 내부 OpenAI 호환 엔드포인트. 절차: 사용 안내서 7장대로 오프라인 번들 설치 → 실행 → 설정에서 내부 Provider 입력 → 질문 → MCP 서버 하나 연결. 예상: 외부 다운로드 없이 설치, 내부 Provider로 답변. 실패 기준: 설치 중 외부 접속 시도나 실패, 웹 UI 리소스 누락, 내부 Provider 연결 불가.
+
+**PKG-11 → UAT-14.** 미검증 사유: 파일 선택 대화상자, 다운로드 저장, 창 수명주기는 실제 데스크톱 세션이 있어야 합니다. 환경: UAT-01과 같음. 절차: 첨부 버튼으로 OS 파일 선택 → 파일 분석 질문 → 파일 생성 요청 후 승인 → 다운로드로 OS 저장 대화상자 → 창 최소화·복원·종료. 예상: 대화상자 정상 동작, 저장 파일 내용 일치, 수명주기 오류 없음. 실패 기준: 대화상자 미표시, 첨부·저장 실패, 종료 시 오류나 프로세스 잔존.
+
+## 7. 잔여 결함과 알려진 제한
+
+결함: Critical 0, High 0, Medium 0.
+
+| 구분 | 내용 |
+|---|---|
+| Blocker | 승인된 Live Provider 부재로 Gate 02·QA-03 미완료 |
+| 제한 | 실제 화면 검증(QA-11 화면, PKG-09~11)은 PO UAT로 이관. 이 환경에서 브라우저 자동화 설치가 허용되지 않음 |
+| 제한 | MCPilot0001이 비공개 저장소라 MCP 상호운용 테스트는 로컬에서만 실행되고 CI에서는 건너뜀 |
+| 제한 | macOS 배포는 조건부 범위라 만들지 않음 |
+| Low | 업스트림 B0.3 S01 검사는 저장소 밖 데이터가 필요해 원본과 포팅 엔진 모두 실행 불가 |
+
+## 8. PO UAT 체크리스트
+
+모든 항목은 Draft Release의 번들로 진행합니다. 개발 환경이나 빌드는 필요 없습니다. 사용법은 `USER_AND_CUSTOMIZATION_GUIDE.md`.
+
+| ID | 시나리오 | 절차 요약 | 통과 기준 |
+|---|---|---|---|
+| UAT-01 | Windows 데스크톱 실행 | 6장 PKG-09 절차 | 6장 예상 결과 |
+| UAT-02 | 웹 접속·사용 | 헤드리스 `micro-agent serve` 후 PC와 휴대폰 폭 브라우저로 접속 | 화면 깨짐 없이 대화 가능 |
+| UAT-03 | Provider 설정 | 설정에서 Base URL·모델·키 입력 후 질문 | 답변 수신, 키가 화면에 평문으로 안 보임 |
+| UAT-04 | 대화·스트리밍 | 일반 질문 두 개 | 글자가 이어서 표시, 두 번째 질문이 첫 문맥을 기억 |
+| UAT-05 | 다단계 업무 | "1234*5678을 계산하고 결과 문장의 단어 수를 세 줘" | 도구 두 개 호출 후 맞는 답 |
+| UAT-06 | MCPilot0001 연동 | `MCPILOT_HOME` 지정 후 reference-mcp 프로필로 "What is 18% of 1250?" | MCP 도구 호출, 225 |
+| UAT-07 | 첨부·산출물 | 문서 첨부 요약, 파일 생성 요청 후 승인·다운로드 | 요약 정확, 파일 내려받기 |
+| UAT-08 | 기록·세션 복원 | 대화 후 앱 재시작, 기록에서 열기 | 이전 대화 그대로 |
+| UAT-09 | 중지·오류 복구 | 긴 작업 중 중지, Provider 주소를 틀리게 바꿔 질문 후 되돌리기 | 즉시 중지, 오류 표시 후 정상 복귀 |
+| UAT-10 | 프로필 변경 | 설정에서 reference-mcp로 전환, 프로필 내보내기·가져오기 | 제목·로고·언어·도구가 바뀜 |
+| UAT-11 | 권한 | reference-mcp에서 설정 변경 시도, 파일 쓰기 요청 | 설정 잠금, 허용 안 된 도구 차단 |
+| UAT-12 | Compact UI 사용성 | 데스크톱·모바일 폭에서 30분 사용 | 불필요한 정보 없이 읽기 쉬움(주관 평가) |
+| UAT-13 | 폐쇄망 설치·내부 Provider | 6장 PKG-10 절차 | 6장 예상 결과 |
+| UAT-14 | Native IPC·OS 대화상자·수명주기 | 6장 PKG-11 절차 | 6장 예상 결과 |
+
+## 9. Live 검증을 마치는 방법
+
+1. 승인된 Provider의 키를 저장소 Actions Secret `NVIDIA_API_KEY`로 등록합니다. 필요하면 변수 `NVIDIA_BASE_URL`, `NVIDIA_MODEL`도 등록합니다(사내 OpenAI 호환 엔드포인트 가능).
+2. `ci` 워크플로를 beta에서 실행하면 `tests/e2e/test_live.py` 3건(여러 턴 기억, 다단계 성공률 3회 중 2회 이상, MCPilot 계산)이 실행되고 `live-evidence.json`에 usage와 함께 기록됩니다. 비공개 MCPilot 테스트는 로컬에서 같은 키로 실행합니다.
+3. 통과하면 이 보고서의 Gate 02와 QA-03을 PASS로 고치고, release-rc 워크플로를 `draft_release=true`, `live_status`에 `PASS`로 시작하는 문구와 증거 위치를 넣어 다시 실행합니다. 그러면 Draft의 `RELEASE_MANIFEST.json` 상태가 READY FOR PO UAT로 바뀝니다. 코드 수정이 필요하면 RC 번호를 올립니다.
+
+## 10. Final Closure
+
+1. **선정 업스트림과 근거:** CHAI(QBPilot0001). 단일 프로세스 독립 기동, 공식 MCP 클라이언트, Windows 데스크톱 래퍼, 외부 게이트웨이 비의존으로 Hard Filter 통과. HDAI는 3개 항목 탈락. 가중 96 대 50 (`ARCHITECTURE_AND_UPSTREAM.md` 1장).
+2. **원본 버전:** `HyangDan2/QBPilot0001` branch `wo-chai-b03-uat-hf02`, commit `3b0f9347131b2cc2a5ccae7eeec48a43d59de036`, `v0.3.0-rc.3`.
+3. **재사용과 신규 범위:** 재사용은 `chai_host` 엔진 호스트, Deep Agents·LangGraph·MCP 어댑터(고정 버전), CHAI 웹 어댑터, Tauri 셸. 신규는 계약 패키지, 프로필 관리자, 백엔드 어댑터(게이트웨이·CLI), Compact UI 화면, 패키징·검증 스크립트. 신규 Agent Loop 0.
+4. **계보 감사:** PASS (5장).
+5. **Architecture Contract:** AC-01~08 준수, 위반 없음.
+6. **Gate 결과:** 00 PASS, 01 PASS, 02 BLOCKED(Live), 03 PASS, 04 PASS(PKG-09~11 Deferred), 05 QA-03 BLOCKED 외 PASS.
+7. **실행한 테스트:** pytest 71 passed / 3 skipped(Live), 업스트림 검사 30/31(원본과 동일), CI·release-rc 성공 (2장).
+8. **MCPilot0001 상호운용:** stdio와 Streamable HTTP에서 발견·호출·목록 갱신 PASS (로컬, mock이 호출 유도). Live 확인은 BLOCKED.
+9. **단독 자원 측정:** 시작 0.89초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.27초(mock), 성공 10/10 (4장).
+10. **업스트림 비교:** 같은 조건 환경이 없어 생략(선택 항목).
+11. **독립·오프라인 배포:** PKG-01~08 PASS (6장).
+12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.1` (공개 전환하지 않음). 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
+13. **잔여 결함·미검증:** 결함 0. 미검증은 Live 검증(BLOCKED)과 실화면 항목(Deferred) (7장).
+14. **Physical UAT Deferred:** PKG-09→UAT-01, PKG-10→UAT-13, PKG-11→UAT-14 (6장).
+15. **PO UAT 절차:** 8장. Live 검증 마무리는 9장.
+16. **후속 제품 파생:** 엔진은 그대로 두고 프로필 폴더(설정, 시스템 프롬프트, 로고, MCP 프리셋, 도구 허용 목록)만 새로 만들어 검증 후 배포합니다. 절차는 `USER_AND_CUSTOMIZATION_GUIDE.md` 6장.

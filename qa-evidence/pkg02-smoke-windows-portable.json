@@ -1,0 +1,39 @@
+{
+  "checks": {
+    "portable_layout": {
+      "pass": true,
+      "detail": "MicroAgent.exe"
+    },
+    "sidecar_health": {
+      "pass": true,
+      "detail": "port=8787"
+    },
+    "capabilities": {
+      "pass": true,
+      "detail": "1.0.0-rc.1 profile=general"
+    },
+    "web_ui_served": {
+      "pass": true,
+      "detail": "bytes=837"
+    },
+    "portable_data_dir": {
+      "pass": true,
+      "detail": ".release/smoke/MicroAgent\\data"
+    },
+    "sidecar_process": {
+      "pass": true,
+      "detail": "pids=6252"
+    },
+    "sidecar_stops_with_shell": {
+      "pass": true,
+      "detail": "after shell kill"
+    },
+    "data_kept": {
+      "pass": true,
+      "detail": "files kept"
+    }
+  },
+  "started": "2026-12-14T18:35:45.7773417+00:00",
+  "passed": true,
+  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+}

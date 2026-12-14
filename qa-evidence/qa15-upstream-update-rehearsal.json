@@ -1,0 +1,31 @@
+{
+  "qa": "QA-15",
+  "kinds": [
+    "A: prior compatible upstream commit",
+    "B: synthetic patch + rollback"
+  ],
+  "checks": {
+    "A_prior_commit_rehearsal": {
+      "pass": true,
+      "result": "CLEAN",
+      "detail": "v0.3.0-rc.2 35a09c1284ca -> pinned; upstream delta: 2 files changed, 98 insertions(+), 32 deletions(-); rehearse: CLEAN /tmp/lineage-rehearse-27elnwrw/a"
+    },
+    "B_synthetic_outside_patch_clean": {
+      "pass": true
+    },
+    "B_synthetic_inside_patch_conflict_detected": {
+      "pass": true,
+      "file": "agent.py",
+      "detail": "rehearse: CONFLICT /tmp/lineage-rehearse-6imswt4s/a\nChecking patch a/agent.py...\nerror: while searching for:\n                model, backend=backend,\n                trigger=(\"tokens\", trigger), keep=(\"messages\", self.settings.summary_keep_messages)))\n\n        system_prompt = BASE_PROMPT + (WORKSPACE"
+    },
+    "rollback_repo_unchanged": {
+      "pass": true,
+      "detail": "e3b0c44298fc1c14 == e3b0c44298fc1c14"
+    },
+    "lineage_verify_after": {
+      "pass": true,
+      "detail": "lineage verify: PASS (40 upstream files)"
+    }
+  },
+  "passed": true
+}

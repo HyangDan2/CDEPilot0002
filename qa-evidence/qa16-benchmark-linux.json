@@ -1,0 +1,30 @@
+{
+  "qa": "QA-16",
+  "provider": "scripted mock (not live): LLM call count and tokens not reported",
+  "environment": {
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "cpus": 4,
+    "python": "3.13.18"
+  },
+  "results": {
+    "startup_s": 0.887,
+    "idle_rss_mb": 108.9,
+    "active_peak_rss_mb": 141.9,
+    "task": "CALL calc {\"expression\": \"6*7\"}",
+    "runs": 10,
+    "success_rate": "10/10",
+    "latency_s": {
+      "median": 0.265,
+      "p90": 0.268,
+      "max": 0.533
+    },
+    "bundle_dir_mb": 151.2,
+    "assets_mb": {
+      "MicroAgent-1.0.0-rc.1-linux-x64-headless.tar.gz": 69.0,
+      "MicroAgent-1.0.0-rc.1-web.zip": 0.3,
+      "MicroAgent-1.0.0-rc.1-offline.zip": 96.7
+    }
+  },
+  "passed": true,
+  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+}

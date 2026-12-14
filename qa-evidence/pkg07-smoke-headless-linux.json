@@ -1,0 +1,25 @@
+{
+  "kind": "frozen-headless-smoke",
+  "provider": "scripted mock (not live)",
+  "platform": "linux",
+  "checks": {
+    "tool_call_run": {
+      "pass": true,
+      "detail": "RESULT: words=3 chars=5 sentences=1"
+    },
+    "stream_contract_run_end": {
+      "pass": true,
+      "detail": "{\"type\": \"run.end\", \"run_id\": \"284e36c6331a41ec82a9c0daf630b2e3\", \"thread_id\": \"93edff6dad1347cbbf4a11267ef61fd7\", \"status\": \"completed\", \"finish_reason\": \"stop\", \"truncated\": false, \"delta_count\": 1, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5, \"total_tokens\": 15}, \"elapsed_ms\": 237, \"approvals\": 0}"
+    },
+    "reference_profiles": {
+      "pass": true,
+      "detail": "general,reference-mcp"
+    },
+    "info": {
+      "pass": true,
+      "detail": "{\n  \"product_version\": \"1.0.0-rc.1\",\n  \"contract_version\": \"1.1.0\",\n  \"engine\": {\n    \"name\": \"CHAI\",\n    \"source_repository\": \"HyangDan2/QBPilot0001\",\n    \"source_branch\": \"wo-chai-b03-uat-hf02\",\n   "
+    }
+  },
+  "passed": true,
+  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+}

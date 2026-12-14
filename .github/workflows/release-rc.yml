@@ -13,6 +13,10 @@ on:
         description: "Release tag (Draft only)"
         type: string
         default: "v1.0.0-rc.1"
+      live_status:
+        description: "Live provider verification status for RELEASE_MANIFEST.json (PASS only with live evidence)"
+        type: string
+        default: "BLOCKED: no approved live provider key; tests/e2e/test_live.py not run"
   push:
     tags: ["v1.0.0-rc.*"]
 permissions:
@@ -134,6 +138,8 @@ jobs:
         run: |
           mkdir -p .release/clean && tar -xzf .release/out/MicroAgent-$V-linux-x64-headless.tar.gz -C .release/clean
           bash scripts/release/smoke-clean-container.sh .release/clean/micro-agent .release/out/smoke-clean-container.json
+      - name: Dependency and license inventory
+        run: python scripts/release/license-inventory.py .release/out/DEPENDENCY_LICENSE_INVENTORY.json
       - name: Resource benchmark (QA-16, frozen headless, scripted mock provider)
         run: |
           python scripts/release/benchmark.py apps/desktop/sidecar/micro-agent .release/out/qa16-benchmark-linux.json --runs 10 \
@@ -177,11 +183,14 @@ jobs:
           ROOTDIR=$(ls) && mkdir -p "$ROOTDIR/wheelhouse/win_amd64" && cp ../dl/wheels-win/* "$ROOTDIR/wheelhouse/win_amd64/"
           rm "../../$OFF" && zip -qr "../../$OFF" "$ROOTDIR"
       - name: Assets, CHECKSUMS.sha256, RELEASE_MANIFEST.json
+        env:
+          LIVE_STATUS: "${{ inputs.live_status || 'BLOCKED - no approved live provider key; tests/e2e/test_live.py not run' }}"
         run: |
           mkdir -p .release/assets
           cp .release/dl/windows/* .release/dl/linux/* .release/assets/
-          cp docs/RELEASE_QA_AND_UAT_REPORT.md ".release/assets/UAT-CHECKLIST-and-QA-REPORT-${TAG}.md" 2>/dev/null || true
-          EV=""; for J in .release/assets/*.json; do EV="$EV --evidence $J"; done
+          cp docs/RELEASE_QA_AND_UAT_REPORT.md ".release/assets/UAT-CHECKLIST-and-QA-REPORT-${TAG}.md"
+          for J in qa-evidence/*.json; do cp "$J" ".release/assets/qa-evidence-$(basename "$J")"; done
+          EV=""; for J in .release/assets/*.json; do case "$J" in *DEPENDENCY_LICENSE*) ;; *) EV="$EV --evidence $J";; esac; done
           python scripts/release/package.py manifest .release/assets --tag "$TAG" --commit "$GITHUB_SHA" $EV
           (cd .release/assets && sha256sum -c CHECKSUMS.sha256)   # PKG-04
           ls -la .release/assets
