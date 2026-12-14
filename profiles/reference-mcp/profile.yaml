@@ -1,0 +1,41 @@
+# Reference profile 2: Domain-specific MCP Agent (MCPilot0001 calculator + text-utility).
+# Set MCPILOT_HOME to the MCPilot0001 checkout (built) before start; without it the server is skipped.
+schema: micro-agent-profile/v1
+id: reference-mcp
+name: MCP Tool Agent
+description: Uses only the MCPilot0001 calculator and text-utility tools over MCP stdio. No file writes.
+system_prompt_file: system.md
+provider:
+  name: nvidia
+modules:
+  attachments: true
+  artifacts: false
+  sessions: true
+  mcp: true
+  workspace: false
+  memory: false
+  subagents: false
+  skills: false
+tools:
+  allow: [write_todos, "mcpilot_*"]
+  approval_required: [mcpilot_text_split]
+mcp:
+  servers:
+    mcpilot:
+      transport: stdio
+      command: node
+      args: ["${MCPILOT_HOME}/apps/server/dist/main.js", "--stdio", "--no-http"]
+limits:
+  max_steps: 30
+  max_tokens: 1024
+security:
+  shell: false
+  filesystem: none
+  allow_settings_edit: false
+ui:
+  title: MCP Tool Agent
+  density: compact
+  welcome: 계산과 텍스트 처리는 MCPilot 도구로 합니다.
+  suggestions:
+    - 1250의 18%는 얼마야?
+    - "\"hello micro agent\"를 대문자로 바꿔 줘"
