@@ -1,0 +1,25 @@
+[package]
+name = "chai-desktop"
+version = "0.3.0"
+description = "CHAI Desktop shell — 로컬 CHAI Host 사이드카를 띄우고 검증된 프런트를 띄운다"
+authors = ["HD2Lab"]
+edition = "2021"
+rust-version = "1.77.2"
+
+# Tauri 빌드는 src-tauri 기준으로 동작한다. 산출물 이름(제품명)은 tauri.conf.json의 productName.
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 네이티브 파일 선택/저장 다이얼로그. 셸이 직접 쓰므로 프런트 npm 의존성은 늘리지 않는다.
+rfd = "0.15"
+base64 = "0.22"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

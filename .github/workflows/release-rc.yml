@@ -1,0 +1,183 @@
+name: release-rc
+# WO-MA-R10-0001 Phase 04/Release: Windows portable desktop + headless bundles + offline bundle.
+# Standard GitHub-hosted runners only, run on demand or on an RC tag. A Draft release is created only
+# for a v1.0.0-rc.* tag (or when asked on dispatch); it is never published from here.
+on:
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: "Create/update the Draft release for the tag below"
+        type: boolean
+        default: false
+      tag:
+        description: "Release tag (Draft only)"
+        type: string
+        default: "v1.0.0-rc.1"
+  push:
+    tags: ["v1.0.0-rc.*"]
+permissions:
+  contents: read
+concurrency:
+  group: release-rc-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  PYTHONUTF8: "1"
+  PYINSTALLER: "pyinstaller==6.16.0"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout (sha256 repository)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q --object-format=sha256 .
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+          git config --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: "apps/web/package-lock.json\napps/desktop/package-lock.json" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: apps/backend/requirements.txt }
+      - name: Rust toolchain (preinstalled rustup)
+        shell: bash
+        run: rustup toolchain install stable --profile minimal && rustup default stable && cargo --version
+      - name: Lineage audit
+        shell: bash
+        run: python scripts/sync-upstream/lineage.py verify
+      - name: Web build
+        shell: bash
+        run: npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build
+      - name: Frozen backend (sidecar + headless) and smoke
+        shell: bash
+        run: |
+          python -m pip install -r apps/backend/requirements.txt "$PYINSTALLER"
+          PY=python bash apps/desktop/build/build-sidecar.sh
+      - name: Desktop shell (Tauri, portable exe)
+        shell: bash
+        run: |
+          bash apps/desktop/build/prep-bundle.sh
+          npm --prefix apps/desktop ci --no-audit --no-fund
+          cd apps/desktop && npx tauri build --no-bundle
+      - name: Package portable + headless
+        shell: bash
+        run: |
+          python scripts/release/package.py portable .release/out
+          python scripts/release/package.py headless .release/out
+      - name: Portable desktop smoke (process level)
+        shell: pwsh
+        run: |
+          Expand-Archive -Force (Get-ChildItem .release/out/*portable.zip).FullName .release/smoke
+          pwsh -NoProfile -File scripts/release/smoke-windows-portable.ps1 -Dir .release/smoke/MicroAgent -Out .release/out/smoke-windows-portable.json
+      - name: Offline wheelhouse (win_amd64, py3.13)
+        shell: bash
+        run: |
+          mkdir -p .release/wheels-win
+          python -m pip download -r apps/backend/requirements.txt -d .release/wheels-win --only-binary=:all: --platform win_amd64 --python-version 3.13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            .release/out/*.zip
+            .release/out/*.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with: { name: wheels-win, path: .release/wheels-win, retention-days: 14 }
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout (sha256 repository)
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q --object-format=sha256 .
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+          git config --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: requirements-dev.txt }
+      - name: Web build
+        run: npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build
+      - name: Frozen backend (headless) and smoke
+        run: |
+          python -m pip install -r requirements-dev.txt "$PYINSTALLER"
+          PY=python bash apps/desktop/build/build-sidecar.sh
+          python scripts/release/package.py headless .release/out
+      - name: Headless one-shot run with the scripted mock provider (frozen binary)
+        run: python scripts/release/smoke_headless.py apps/desktop/sidecar/micro-agent .release/out/smoke-headless-linux.json
+      - name: Web bundle + offline bundle
+        run: |
+          V=$(python -c "import re;print(re.search(r'__version__ = \"([^\"]+)\"', open('apps/backend/micro_backend/__init__.py').read()).group(1))")
+          (cd apps/web/dist && zip -qr "../../../.release/out/MicroAgent-$V-web.zip" .)
+          bash scripts/release/offline-bundle.sh "$V" .release/out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            .release/out/*.tar.gz
+            .release/out/*.zip
+            .release/out/*.json
+          retention-days: 14
+
+  draft-release:
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/v1.0.0-rc.') || inputs.draft_release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+    steps:
+      - name: Checkout (sha256 repository)
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q --object-format=sha256 .
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+          git config --unset-all http.https://github.com/.extraheader
+      - uses: actions/download-artifact@v4
+        with: { path: .release/dl }
+      - name: Wheelhouse for Windows into the offline bundle
+        run: |
+          OFF=$(ls .release/dl/linux/*offline*.zip)
+          mkdir -p .release/off && cd .release/off && unzip -q "../../$OFF"
+          ROOTDIR=$(ls) && mkdir -p "$ROOTDIR/wheelhouse/win_amd64" && cp ../dl/wheels-win/* "$ROOTDIR/wheelhouse/win_amd64/"
+          rm "../../$OFF" && zip -qr "../../$OFF" "$ROOTDIR"
+      - name: Assets, CHECKSUMS.sha256, RELEASE_MANIFEST.json
+        run: |
+          mkdir -p .release/assets
+          cp .release/dl/windows/* .release/dl/linux/* .release/assets/
+          cp docs/RELEASE_QA_AND_UAT_REPORT.md ".release/assets/UAT-CHECKLIST-and-QA-REPORT-${TAG}.md" 2>/dev/null || true
+          python scripts/release/package.py manifest .release/assets --tag "$TAG" --commit "$GITHUB_SHA" \
+            --evidence .release/assets/smoke-windows-portable.json --evidence .release/assets/smoke-headless-linux.json
+          ls -la .release/assets
+      - name: Draft release (never published here)
+        run: |
+          R="repos/${GITHUB_REPOSITORY}/releases"
+          ID=$(gh api "$R?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)
+          if [ -n "$ID" ]; then
+            DRAFT=$(gh api "$R/$ID" --jq .draft)
+            [ "$DRAFT" = "true" ] || { echo "release $TAG exists and is not a draft; refusing to touch it"; exit 1; }
+            for A in $(gh api "$R/$ID/assets?per_page=100" --jq '.[].id'); do gh api -X DELETE "$R/assets/$A"; done
+          else
+            ID=$(gh api -X POST "$R" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Micro Agent ${TAG#v} (Release Candidate)" \
+              -F draft=true -F prerelease=true -f body="Draft RC for PO UAT (WO-MA-R10-0001). See RELEASE_MANIFEST.json and the UAT checklist." --jq .id)
+          fi
+          for F in .release/assets/*; do
+            N=$(basename "$F")
+            curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary @"$F" "https://uploads.github.com/${R}/${ID}/assets?name=${N// /%20}" -o /dev/null
+            echo "uploaded $N"
+          done

@@ -1,0 +1,17 @@
+{
+  "name": "@qbpilot/chai-desktop",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "description": "CHAI Desktop 셸(Tauri 2) — 프런트·엔진·API는 apps/web, apps/host와 동일(WO-CHAI-B01-PHASE4 §2)",
+  "scripts": {
+    "tauri": "tauri",
+    "icons": "tauri icon build/chai-wordmark-1024.png",
+    "dev": "tauri dev",
+    "build:app": "tauri build --bundles app",
+    "build:mac": "tauri build --bundles app,dmg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.9.4"
+  }
+}

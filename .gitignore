@@ -12,3 +12,8 @@ target/
 .env
 *.sqlite3
 /out/
+apps/desktop/sidecar/
+apps/desktop/src-tauri/sidecar/
+apps/desktop/src-tauri/web/
+apps/desktop/src-tauri/gen/
+.release/

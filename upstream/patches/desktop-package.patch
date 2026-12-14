@@ -1,0 +1,47 @@
+diff --git a/package-lock.json b/package-lock.json
+index 617230b564acbc4b948405d55daa6421284d1cac..ad4af98558ee76a82d74af34e0699a2d95350f67 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+-  "name": "@qbpilot/chai-desktop",
+-  "version": "0.3.0",
++  "name": "@cdepilot/micro-agent-desktop",
++  "version": "1.0.0-rc.1",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+-      "name": "@qbpilot/chai-desktop",
+-      "version": "0.3.0",
++      "name": "@cdepilot/micro-agent-desktop",
++      "version": "1.0.0-rc.1",
+       "devDependencies": {
+         "@tauri-apps/cli": "2.9.4"
+       }
+diff --git a/package.json b/package.json
+index 27c7bc485446fa4d12c4bd81b819e3d672d30274..dced7ada63f16883994cfbeea3ea0b009e42e996 100644
+--- a/package.json
++++ b/package.json
+@@ -1,15 +1,16 @@
+ {
+-  "name": "@qbpilot/chai-desktop",
++  "name": "@cdepilot/micro-agent-desktop",
+   "private": true,
+-  "version": "0.3.0",
++  "version": "1.0.0-rc.1",
+   "type": "module",
+-  "description": "CHAI Desktop 셸(Tauri 2) — 프런트·엔진·API는 apps/web, apps/host와 동일(WO-CHAI-B01-PHASE4 §2)",
++  "description": "Micro Agent desktop shell (Tauri 2), vendored from CHAI Desktop",
+   "scripts": {
+     "tauri": "tauri",
+-    "icons": "tauri icon build/chai-wordmark-1024.png",
++    "icons": "tauri icon build/icon-1024.png",
+     "dev": "tauri dev",
+     "build:app": "tauri build --bundles app",
+-    "build:mac": "tauri build --bundles app,dmg"
++    "build:mac": "tauri build --bundles app,dmg",
++    "build:portable": "tauri build --no-bundle"
+   },
+   "devDependencies": {
+     "@tauri-apps/cli": "2.9.4"

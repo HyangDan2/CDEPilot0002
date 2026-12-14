@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CHAI",
+  "version": "0.3.0",
+  "identifier": "lab.hd2.chai",
+  "build": {
+    "frontendDist": "dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "CHAI",
+        "width": 1280,
+        "height": 880,
+        "minWidth": 420,
+        "minHeight": 620,
+        "url": "index.html"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.ico", "icons/icon.icns", "icons/icon.png"],
+    "resources": ["sidecar/chai-host/**/*", "web/**/*"],
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  }
+}
