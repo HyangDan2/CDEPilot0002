@@ -49,7 +49,7 @@ def test_settings_locked_and_token(tmp_path, mock_llm):
     try:
         with b.client() as c:
             assert c.get("/v1/capabilities").status_code == 401
-            assert c.get("/healthz").status_code == 200
+            assert c.get("/healthz").json() == {"status": "ok"}, "no settings or provider details without the token"
         with b.client(headers={"Authorization": "Bearer tok-123"}) as c:
             assert c.get("/v1/capabilities").json()["active_profile"] == "reference-mcp"
             assert c.put("/v1/settings", json={"env": {"NVIDIA_MODEL": "x"}}).status_code == 403

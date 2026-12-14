@@ -140,6 +140,9 @@ class Gateway:
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
         path, method = scope["path"], scope["method"]
+        if path == "/healthz" and not self._authorized(scope):
+            # liveness only: settings paths, provider list and tool registry stay behind the token
+            return await self._send(send, 200, {"status": "ok"})
         if path.startswith("/v1/") and not self._authorized(scope):
             return await self._send(send, 401, {"detail": "missing or invalid API token"},
                                     headers=[(b"www-authenticate", b"Bearer")])

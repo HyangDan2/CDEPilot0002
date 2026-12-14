@@ -74,6 +74,12 @@ jobs:
         run: |
           Expand-Archive -Force (Get-ChildItem .release/out/*portable.zip).FullName .release/smoke
           pwsh -NoProfile -File scripts/release/smoke-windows-portable.ps1 -Dir .release/smoke/MicroAgent -Out .release/out/smoke-windows-portable.json
+      - name: Headless bundle smoke (PKG-03, extracted zip, scripted mock provider)
+        shell: pwsh
+        run: |
+          Expand-Archive -Force (Get-ChildItem .release/out/*windows-x64-headless.zip).FullName .release/smoke-headless
+          python scripts/release/smoke_headless.py .release/smoke-headless/micro-agent .release/out/smoke-headless-windows.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Offline wheelhouse (win_amd64, py3.13)
         shell: bash
         run: |
@@ -121,6 +127,13 @@ jobs:
           V=$(python -c "import re;print(re.search(r'__version__ = \"([^\"]+)\"', open('apps/backend/micro_backend/__init__.py').read()).group(1))")
           (cd apps/web/dist && zip -qr "../../../.release/out/MicroAgent-$V-web.zip" .)
           bash scripts/release/offline-bundle.sh "$V" .release/out
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: Offline install and run with the network off (PKG-05, PKG-08)
+        run: sudo env "PATH=$PATH" unshare -n bash -c "PY=python bash scripts/release/verify-offline.sh .release/out/MicroAgent-$V-offline.zip .release/out/verify-offline.json"
+      - name: Clean container run, no Python/Node/source (PKG-06)
+        run: |
+          mkdir -p .release/clean && tar -xzf .release/out/MicroAgent-$V-linux-x64-headless.tar.gz -C .release/clean
+          bash scripts/release/smoke-clean-container.sh .release/clean/micro-agent .release/out/smoke-clean-container.json
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -163,8 +176,9 @@ jobs:
           mkdir -p .release/assets
           cp .release/dl/windows/* .release/dl/linux/* .release/assets/
           cp docs/RELEASE_QA_AND_UAT_REPORT.md ".release/assets/UAT-CHECKLIST-and-QA-REPORT-${TAG}.md" 2>/dev/null || true
-          python scripts/release/package.py manifest .release/assets --tag "$TAG" --commit "$GITHUB_SHA" \
-            --evidence .release/assets/smoke-windows-portable.json --evidence .release/assets/smoke-headless-linux.json
+          EV=""; for J in .release/assets/*.json; do EV="$EV --evidence $J"; done
+          python scripts/release/package.py manifest .release/assets --tag "$TAG" --commit "$GITHUB_SHA" $EV
+          (cd .release/assets && sha256sum -c CHECKSUMS.sha256)   # PKG-04
           ls -la .release/assets
       - name: Draft release (never published here)
         run: |

@@ -123,6 +123,7 @@ def manifest(assets: Path, tag: str, commit: str, evidence: list[str]) -> int:
         p = Path(e)
         if p.is_file():
             ev[p.name] = json.loads(p.read_text(encoding="utf-8-sig"))
+    live = os.environ.get("LIVE_STATUS", "BLOCKED: no provider key configured for CI")
     doc = {
         "schema": "micro-agent-release/v1",
         "product": "Micro Agent",
@@ -139,8 +140,10 @@ def manifest(assets: Path, tag: str, commit: str, evidence: list[str]) -> int:
         "contract_version": (ROOT / "packages" / "agent-contract" / "CONTRACT_VERSION").read_text().strip(),
         "assets": entries,
         "evidence": ev,
-        "live_provider_verification": os.environ.get("LIVE_STATUS", "BLOCKED: no provider key configured for CI"),
-        "status": "READY FOR PO UAT candidate; production promotion requires PO UAT sign-off",
+        "live_provider_verification": live,
+        "status": ("READY FOR PO UAT" if live.startswith("PASS") else
+                   "BLOCKED: mandatory live provider verification incomplete (WO-MA-R10-0001 Gate 02)"),
+        "production_promotion": "not allowed before PO UAT sign-off",
     }
     (assets / "RELEASE_MANIFEST.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{len(entries)} assets, CHECKSUMS.sha256 + RELEASE_MANIFEST.json written")
