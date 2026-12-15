@@ -418,7 +418,7 @@
       "id": "MW-P03",
       "module": "web-package",
       "file": "package.json, package-lock.json",
-      "purpose": "package name @cdepilot/micro-agent-web and version 1.0.0-rc.1"
+      "purpose": "package name @cdepilot/micro-agent-web and version 1.0.0-rc.2"
     },
     {
       "id": "MW-P04",

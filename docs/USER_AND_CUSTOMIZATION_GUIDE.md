@@ -1,6 +1,6 @@
 # Micro Agent 사용 및 커스터마이징 안내서
 
-Micro Agent R1.0 (1.0.0-rc.1, 계약 버전 1.1.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
+Micro Agent R1.0 (1.0.0-rc.2, 계약 버전 1.1.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
 
 ## 1. 배포본 종류
 

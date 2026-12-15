@@ -3,7 +3,7 @@ name: ci
 on:
   push:
     branches: [beta, "feat/**"]
-    paths-ignore: ["docs/**", "**.md"]
+    paths-ignore: ["docs/**", "**.md", "qa-evidence/**"]
   pull_request:
     branches: [beta]
   workflow_dispatch:
