@@ -42,8 +42,9 @@ say "[gatekeeper] $(spctl --assess --type execute -vv "$APP" 2>&1 | tr '\n' ' ')
 say "[node] $("$APP/Contents/Resources/sidecar/micro-agent/_internal/runtime/node/node" --version 2>&1) $(file -b "$APP/Contents/Resources/sidecar/micro-agent/_internal/runtime/node/node" | cut -c1-60)"
 rm -rf "$DATA"
 
+pname() { local c; c="$(ps -o comm= -p "$1" 2>/dev/null)"; [ -n "$c" ] && basename "$c"; }  # paths contain spaces
 tree() {  # pid and all descendants, "name#pid<ppid"
-  local p="$1"; echo "$(ps -o comm= -p "$p" 2>/dev/null | xargs basename 2>/dev/null)#$p<$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+  local p="$1"; echo "$(pname "$p")#$p<$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
   for c in $(pgrep -P "$p"); do tree "$c"; done
 }
 pids_of() { sed -E 's/.*#([0-9]+)<.*/\1/'; }
@@ -57,7 +58,7 @@ launch() {  # $1 scenario, rest: extra env assignments
   for _ in $(seq 1 60); do
     sleep 1
     kill -0 "$SHELL_PID" 2>/dev/null || break
-    SIDE="$(pgrep -P "$SHELL_PID" | while read -r c; do [ "$(ps -o comm= -p "$c" | xargs basename)" = micro-agent ] && echo "$c"; done | head -1)"
+    SIDE="$(pgrep -P "$SHELL_PID" | while read -r c; do [ "$(pname "$c")" = micro-agent ] && echo "$c"; done | head -1)"
     [ -n "$SIDE" ] || continue
     PORT="$(lsof -nP -a -p "$SIDE" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1{split($9,a,":");print a[2]}' | head -1)"
     [ -n "$PORT" ] && curl -fsS -o /dev/null "http://127.0.0.1:$PORT/healthz" && break
