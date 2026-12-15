@@ -60,7 +60,7 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 │  Gateway: /v1/capabilities, /v1/profile*, 모듈 가드, API 토큰         │
 │  Profile → env 컴파일 (packages/profile-manager)                     │
 ├──────────────────────────────────────────────────────────────────────┤
-│ packages/common-engine/chai_host   (업스트림 vendored + MA-P01..05)  │
+│ packages/common-engine/chai_host   (업스트림 vendored + MA-P01..07)  │
 │  FastAPI host → deepagents.create_deep_agent (LangGraph)             │
 │  SQLite checkpointer/store · HITL 승인 · MCP(stdio/HTTP) · 첨부/파일  │
 └──────────────────────────────────────────────────────────────────────┘
@@ -88,6 +88,8 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 | MA-P03 | app.py | run의 `recursion_limit` = 프로필 `max_steps` |
 | MA-P04 | agent.py | 허용목록을 모델 노출·실행·승인 게이트에 모두 적용 |
 | MA-P05 | agent.py | 프로필 시스템 프롬프트가 있으면 업스트림 BASE_PROMPT 대체 |
+| MA-P06 | mcp.py, agent.py, app.py | (HF01) 채팅과 무관한 MCP 확인: 공식 어댑터 세션으로 initialize와 tools/list(페이지 넘김)만 하고 LLM·키는 쓰지 않음. 서버 정보, listChanged, 입력·출력 스키마를 관리용 카탈로그로 보관(에이전트 카탈로그와 분리). 기동 직후 1회, `POST /v1/mcp/probe`, `/v1/mcp/refresh`가 실제로 다시 확인. stdio 명령·진입 파일이 없으면 경로를 이름으로 보고 |
+| MA-P07 | user_settings.py | (HF01) 비어 있는 환경변수가 설정 화면에 저장한 값을 가리지 않음(빈 `NVIDIA_API_KEY` 때문에 저장된 키가 무시되고 401이 나던 문제) |
 
 패치는 모두 추가형(기존 동작 유지, env 미설정 시 업스트림과 동일)이다.
 

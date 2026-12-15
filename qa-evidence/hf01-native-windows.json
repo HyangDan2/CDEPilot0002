@@ -1,0 +1,78 @@
+{
+  "work_order": "WO-MA-R10-UAT-HF01 Rev.00",
+  "note": "Extracted from GitHub Actions job logs (artifacts are not downloadable from the review environment). No secret values.",
+  "runner": "windows-latest (GitHub-hosted), bundle unzipped to 'C:\\diag\\Micro 에이전트 테스트' (space + Korean)",
+  "cdp": {
+    "result": "NOT AVAILABLE",
+    "detail": "WebView2 browser process started without --remote-debugging-port in every run, with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS and with the per-exe AdditionalBrowserArguments policy. No window-internal IPC or UI observation was possible; never counted as pass or fail."
+  },
+  "runs": {
+    "rc3_baseline": {
+      "release_id": 482919197,
+      "runs": [
+        49534162734,
+        49538062792,
+        49542138892
+      ],
+      "s2_reference_mcp_before_chat": {
+        "/v1/mcp": "registry ok (bundled node + MCPilot paths), status {} and tools [] until the first chat"
+      },
+      "s3_run": {
+        "calls": [
+          "mcpilot_calculator_percentage {value:1250, rate:18}"
+        ],
+        "result": "{\"amount\":225}",
+        "answer": "18% of 1250 is **225**."
+      },
+      "s4_stale_MCPILOT_HOME": {
+        "registry_entry": "...\\MCPilot 없음/apps/server/dist/main.js",
+        "run": "no tool call, model answered the tool server is unavailable",
+        "status_error": "ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)"
+      },
+      "s5b_upgrade_from_rc2": {
+        "settings_stored_keys": [
+          "NVIDIA_API_KEY"
+        ],
+        "provider_api_key": "not set",
+        "run_error": "OpenAIAuthenticationError 401"
+      },
+      "exit": "6/6 scenarios: shell exited on window close, product_children_left [], webview children 0"
+    },
+    "rc4": {
+      "release_id": 483251355,
+      "build_commit": "bb58c09",
+      "run": 49548462258,
+      "s2_reference_mcp_before_chat_no_key": {
+        "probe": {
+          "state": "ok",
+          "server_info": "MCPilot0001 0.1.0-alpha",
+          "protocol_version": "2025-11-25"
+        }
+      },
+      "s3_run": {
+        "calls": [
+          "mcpilot_calculator_percentage {value:1250, rate:18}"
+        ],
+        "result": "{\"amount\":225}",
+        "answer": "18% of 1250 is **225**."
+      },
+      "s4_stale_MCPILOT_HOME": {
+        "registry_entry": "bundled runtime\\mcpilot",
+        "probe_before_chat": "ok",
+        "run_result": "{\"amount\":225}"
+      },
+      "s5b_upgrade_from_rc2": {
+        "settings_stored_keys": [
+          "NVIDIA_API_KEY"
+        ],
+        "provider_api_key": "set",
+        "run_result": "{\"amount\":225}"
+      },
+      "s3_sidecar_killed": {
+        "shell_alive": true,
+        "new_sidecar_started_without_user_action": false
+      },
+      "exit": "6/6 scenarios: shell exited on window close, product_children_left [], webview children 0"
+    }
+  }
+}
