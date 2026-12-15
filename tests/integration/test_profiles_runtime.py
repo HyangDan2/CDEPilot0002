@@ -310,3 +310,20 @@ def test_mcpilot_loader_accepts_windows_permission_bits(tmp_path):
 
     assert "calculator_percentage" in tools("--import", spoof)
     assert tools() == []  # POSIX keeps the upstream permission check
+
+
+def test_empty_env_key_does_not_hide_key_saved_in_settings(tmp_path, mock_llm):
+    """HF01 MA-P07: an empty NVIDIA_API_KEY in the environment must not hide the key saved in Settings."""
+    import urllib.request
+
+    data = tmp_path / "data"
+    data.mkdir(parents=True)
+    (data / "settings.json").write_text(json.dumps({"version": 1, "env": {"NVIDIA_API_KEY": "saved-not-a-secret"}}))
+    b = start_real(tmp_path, mock_llm, "general", {"NVIDIA_API_KEY": ""})
+    try:
+        h = json.load(urllib.request.urlopen(b.url + "/healthz"))
+        assert "NVIDIA_API_KEY" in h["settings_file"]["stored_keys"]
+        nv = [p for p in h["providers"] if p["name"] == "nvidia"][0]
+        assert nv["api_key"] == "set"
+    finally:
+        stop(b)

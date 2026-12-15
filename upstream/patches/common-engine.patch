@@ -397,7 +397,7 @@ index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821
 +            return self._denied(request)
 +        return await handler(request)
 diff --git a/user_settings.py b/user_settings.py
-index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..8762f17aea35f53ac4202369ec78333cbedaf506 100644
+index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..e3a15d90149accaa8122a457aff609a41deac166 100644
 --- a/user_settings.py
 +++ b/user_settings.py
 @@ -25,6 +25,9 @@ ENV_KEY = re.compile(r"^[A-Z][A-Z0-9_]{2,47}$")
@@ -410,3 +410,14 @@ index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..8762f17aea35f53ac4202369ec78333c
  SECRET_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET")
  # provider 이름은 env 접두어가 된다: NVIDIA / OLLAMA / CUSTOM1 ...
  PROVIDER_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,20}$")
+@@ -68,7 +71,9 @@ def apply_to_environ(env: dict[str, str]) -> list[str]:
+     for key, value in env.items():
+         if not ENV_KEY.match(key) or key in DENIED_KEYS:
+             continue
+-        if key in os.environ:
++        # [CDEPilot0002 patch MA-P07] 비어 있는 환경변수는 값이 없는 것으로 본다. 빈 NVIDIA_API_KEY 하나가
++        # 설정에 저장한 키를 조용히 가려 401이 나던 문제(HF01 Windows 진단 s5b)를 막는다.
++        if os.environ.get(key, "").strip():
+             continue
+         os.environ[key] = value
+         applied.append(key)

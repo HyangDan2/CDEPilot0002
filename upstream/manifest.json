@@ -121,7 +121,8 @@
           "upstream_blob_sha": "d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2",
           "status": "patched",
           "patches": [
-            "MA-P02"
+            "MA-P02",
+            "MA-P07"
           ]
         },
         "workspaces.py": {
@@ -692,6 +693,12 @@
       "module": "common-engine/chai_host",
       "file": "mcp.py, agent.py, app.py",
       "purpose": "chat-independent MCP probe (WO-MA-R10-UAT-HF01 FIX-03): initialize + paginated tools/list through the official adapter session, no LLM or key; keeps server info, listChanged and input/output schemas as a management catalogue separate from the agent catalogue; first probe at startup, POST /v1/mcp/probe, /v1/mcp/refresh now probes (probe=false keeps the old behaviour); missing stdio command/entry reported by path"
+    },
+    {
+      "id": "MA-P07",
+      "module": "common-engine/chai_host",
+      "file": "user_settings.py",
+      "purpose": "an empty environment variable no longer hides a value saved in Settings (WO-MA-R10-UAT-HF01 FIX-05 precedence): Windows diagnostic s5b showed a saved NVIDIA_API_KEY ignored and runs failing with 401"
     },
     {
       "id": "MW-P01",

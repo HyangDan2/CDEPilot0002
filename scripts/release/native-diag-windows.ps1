@@ -28,6 +28,13 @@ $Key = $env:NVIDIA_API_KEY
 $env:NVIDIA_API_KEY = $null
 $hasKey = [bool]$Key
 $summary.provider_key_present = $hasKey
+# Run 49538062792 showed the WebView2 browser process without the CDP flag: the environment variable is not
+# applied to this shell. WebView2 also reads the per-exe AdditionalBrowserArguments policy (HKCU), which needs
+# no change to the product. This runner is ephemeral; the key is removed again at the end.
+$PolicyKey = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+New-Item -Force -Path $PolicyKey | Out-Null
+New-ItemProperty -Force -Path $PolicyKey -Name "MicroAgent.exe" -Value "--remote-debugging-port=$Cdp --remote-allow-origins=*" | Out-Null
+$summary.cdp_policy = $PolicyKey
 
 function Expand-Bundle($zipPath, $dest) {
   if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
@@ -46,12 +53,12 @@ function Get-Tree([int] $rootPid) {
       $queue += $c.ProcessId
     }
   }
-  return ,$out
+  return $out
 }
 
 function Start-App($dir, [hashtable] $extraEnv) {
   $saved = @{}
-  $vars = @{ WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Cdp"; NVIDIA_API_KEY = $null; MCPILOT_HOME = $null; MICRO_NODE = $null }
+  $vars = @{ WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Cdp --remote-allow-origins=*"; NVIDIA_API_KEY = $null; MCPILOT_HOME = $null; MICRO_NODE = $null }
   foreach ($k in $extraEnv.Keys) { $vars[$k] = $extraEnv[$k] }
   foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
   try { $p = Start-Process -FilePath (Join-Path $dir "MicroAgent.exe") -WorkingDirectory $dir -PassThru }
@@ -91,7 +98,7 @@ function Native-Snapshot($proc, $name, [string] $message = "") {
   $proc.Refresh()
   $r.shell_alive = -not $proc.HasExited
   if ($proc.HasExited) { $r.shell_exit_code = $proc.ExitCode }
-  $tree = Get-Tree $proc.Id
+  $tree = @(Get-Tree $proc.Id)
   $r.tree = @($tree | ForEach-Object { "$($_.name)#$($_.pid)<$($_.ppid)" })
   $r.sidecar_pid = if ($side) { $side.pid } else { $null }
   $r.sidecar_port = $port
@@ -117,7 +124,7 @@ function Native-Snapshot($proc, $name, [string] $message = "") {
 }
 
 function Stop-App($proc, $name) {
-  $tree = Get-Tree $proc.Id
+  $tree = @(Get-Tree $proc.Id)
   $closed = $proc.CloseMainWindow()
   $exited = $proc.WaitForExit(20000)
   Start-Sleep -Seconds 8   # the shell gives its sidecar up to 6 s to close SQLite; MCP children follow the sidecar
@@ -184,7 +191,7 @@ if ($hasKey) {
       $null = Invoke-Probe "recovery" "s3-existing-run-recovery"
       Start-Sleep -Seconds 5
       $proc.Refresh()
-      $s.after_sidecar_kill = [ordered]@{ shell_alive = -not $proc.HasExited; tree = @(Get-Tree $proc.Id | ForEach-Object { "$($_.name)#$($_.pid)<$($_.ppid)" }) }
+      $s.after_sidecar_kill = [ordered]@{ shell_alive = -not $proc.HasExited; tree = @(@(Get-Tree $proc.Id) | ForEach-Object { "$($_.name)#$($_.pid)<$($_.ppid)" }) }
       Write-Host ("[native after_sidecar_kill] " + ($s.after_sidecar_kill | ConvertTo-Json -Compress))
     }
   } -message "What is 18% of 1250?"
@@ -210,8 +217,10 @@ if ($UpgradeFromZip -and (Test-Path -LiteralPath $UpgradeFromZip)) {
     if ($port) {
       if ($hasKey) {
         $body = @{ env = @{ NVIDIA_API_KEY = $Key } } | ConvertTo-Json -Compress
-        $null = Invoke-RestMethod -Method Put -ContentType "application/json" -Body $body "http://127.0.0.1:$port/v1/settings"
+        $put = Invoke-RestMethod -Method Put -ContentType "application/json" -Body $body "http://127.0.0.1:$port/v1/settings"
         $s.key_saved_in_settings = $true
+        $h = Invoke-RestMethod "http://127.0.0.1:$port/healthz"
+        Write-Host ("[s5a after PUT] " + ([ordered]@{ put_keys = @($put.env.PSObject.Properties.Name); settings_file = $h.settings_file; nvidia_key = (@($h.providers | Where-Object { $_.name -eq "nvidia" })[0].api_key) } | ConvertTo-Json -Compress -Depth 4))
       }
       $s.select_reference_mcp = Invoke-RestMethod -Method Post -ContentType "application/json" -Body '{"id":"reference-mcp"}' "http://127.0.0.1:$port/v1/profile/select"
     }
@@ -225,6 +234,7 @@ if ($UpgradeFromZip -and (Test-Path -LiteralPath $UpgradeFromZip)) {
   } -message $(if ($hasKey) { "What is 18% of 1250?" } else { "" })
 }
 
+Remove-ItemProperty -Path $PolicyKey -Name "MicroAgent.exe" -ErrorAction SilentlyContinue
 $summary.finished = (Get-Date).ToString("o")
 $summary | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8 (Join-Path $Out "summary.json")
 Write-Host "summary written"
