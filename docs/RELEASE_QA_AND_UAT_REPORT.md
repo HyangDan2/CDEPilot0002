@@ -240,7 +240,6 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 | UAT-06 MCPilot 연동 | **FAIL** | 처음에는 `MCPILOT_HOME`이 없어 MCP 서버가 건너뛰어졌고(11.2의 2번), 남은 UAT 진행 때도 "MCP는 안 됨"으로 보고됨. 원인은 11.2a |
 | UAT-07 첨부 분석 | FAIL(reference-mcp) | 텍스트 첨부를 읽지 못함(11.2의 3번) |
 | UAT-12 Compact UI 사용성 | **FAIL(디자인)** | 사용자 입력이 말풍선으로 나오는 모양이 보기 좋지 않음, 도구 호출 표시 방식도 바꿔야 함. HDAI 화면을 참고해 바꾸자는 PO 의견 |
-
 | UAT-02 웹 접속 | PASS | PO 보고("나머지는 OK"), headless `micro-agent serve` 후 PC·휴대폰 폭 브라우저 |
 | UAT-03 Provider 설정 | PASS | PO 보고, 키만 넣은 경우와 주소·모델 변경 |
 | UAT-04 대화·스트리밍 | PASS | PO 보고 |
