@@ -27,6 +27,8 @@ DATA="$HOME/Library/Application Support/$BUNDLE_ID"
 KEY="${NVIDIA_API_KEY:-}"
 unset NVIDIA_API_KEY
 SUMMARY="$OUT/macos-native-summary.txt"
+FAIL=0
+scrub() { if [ -n "$KEY" ]; then python3 -c 'import sys;k=sys.argv[1];sys.stdout.write(sys.stdin.read().replace(k,"***"))' "$KEY"; else cat; fi; }
 : >"$SUMMARY"
 say() { echo "$*" | tee -a "$SUMMARY"; }
 
@@ -57,7 +59,14 @@ launch() {  # $1 scenario, rest: extra env assignments
     PORT="$(lsof -nP -a -p "$SIDE" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1{split($9,a,":");print a[2]}' | head -1)"
     [ -n "$PORT" ] && curl -fsS -o /dev/null "http://127.0.0.1:$PORT/healthz" && break
   done
-  say "[$name launch] shell_pid=$SHELL_PID alive=$(kill -0 "$SHELL_PID" 2>/dev/null && echo yes || echo no) sidecar_pid=${SIDE:-none} port=${PORT:-none}"
+  local alive=yes code=""
+  if ! kill -0 "$SHELL_PID" 2>/dev/null; then alive=no; wait "$SHELL_PID"; code=$?; fi
+  say "[$name launch] shell_pid=$SHELL_PID alive=$alive${code:+ exit_code=$code} sidecar_pid=${SIDE:-none} port=${PORT:-none}"
+  if [ -z "$PORT" ]; then
+    FAIL=1
+    say "[$name shell log tail]"; tail -40 "$OUT/$name-shell.log" | scrub | tee -a "$SUMMARY"
+    say "[$name crash reports] $(ls -t "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i micro | head -3 | tr '\n' ' ')"
+  fi
   say "[$name tree] $(tree "$SHELL_PID" | tr '\n' ' ')"
 }
 
@@ -74,6 +83,10 @@ probe() {  # $1 scenario, $2 message (optional)
   else
     node "$PROBE" direct --base "http://127.0.0.1:$PORT" --out "$OUT/$name-direct.json" | tee -a "$SUMMARY"
   fi
+  # Verdict from the probe's own JSON: MCP probed before any chat; with a message, a real
+  # mcpilot_calculator_percentage call whose tool result carries 225 (an answer alone does not count).
+  python3 "$R/scripts/release/macos_verdict.py" "$OUT/$name-direct.json" "$msg" | tee -a "$SUMMARY"
+  [ "${PIPESTATUS[0]}" = 0 ] || FAIL=1
 }
 
 quit_app() {  # $1 scenario, $2 applescript|sigterm
@@ -92,6 +105,7 @@ quit_app() {  # $1 scenario, $2 applescript|sigterm
   for _ in $(seq 1 20); do sleep 1; kill -0 "$SHELL_PID" 2>/dev/null || break; done
   sleep 8   # the sidecar has up to 6 s to close SQLite; MCP children follow the sidecar
   left="$(for p in $(echo "$before" | pids_of); do kill -0 "$p" 2>/dev/null && echo "$before" | grep "#$p<"; done | tr '\n' ' ')"
+  [ -n "$left" ] && FAIL=1
   say "[$name exit] quit=$used shell_exited=$(kill -0 "$SHELL_PID" 2>/dev/null && echo no || echo yes) product_children_left=[${left}]"
   # Clean up only what this script started, by PID.
   for p in $(echo "$before" | pids_of); do kill -KILL "$p" 2>/dev/null; done
@@ -128,4 +142,5 @@ t = open(p, encoding="utf-8", errors="replace").read().replace(k, "***"); open(p
 EOF
 done; fi
 rm -rf "$WORK"
-echo "summary: $SUMMARY"
+say "[overall] $([ "$FAIL" = 0 ] && echo PASS || echo FAIL)"
+exit "$FAIL"
