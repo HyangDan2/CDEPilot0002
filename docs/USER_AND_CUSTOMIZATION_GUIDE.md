@@ -10,10 +10,13 @@ Micro Agent R1.0 (1.0.0-rc.3, 계약 버전 1.1.0) 기준입니다. 이 문서�
 | `MicroAgent-<ver>-windows-x64-headless.zip` | Windows 헤드리스 백엔드와 CLI | Windows 10/11 x64 |
 | `MicroAgent-<ver>-linux-x64-headless.tar.gz` | Linux 헤드리스 백엔드와 CLI | glibc 2.39 이상 x64 |
 | `MicroAgent-<ver>-web.zip` | 웹 UI 정적 파일. 헤드리스 백엔드에 이미 들어 있음 | 정적 웹 서버 또는 백엔드 |
+| `MicroAgent-<ver>-macos-arm64.zip` | macOS 데스크톱 앱(`Micro Agent.app`) | macOS 12 이상, Apple silicon(M1 이상) |
+| `MicroAgent-<ver>-macos-x64.zip` | macOS 데스크톱 앱(`Micro Agent.app`) | macOS 12 이상, Intel Mac |
+| `MicroAgent-<ver>-darwin-arm64-headless.tar.gz`, `-darwin-x64-headless.tar.gz` | macOS 헤드리스 백엔드와 CLI | macOS 12 이상 |
 | `MicroAgent-<ver>-offline.zip` | 폐쇄망 설치용. 소스, 휠 묶음(Linux, Windows), npm 캐시, 웹 빌드, 빌드된 MCPilot0001 포함 | Python 3.13, Node 22 |
-
-Windows 포터블과 헤드리스 번들에는 MCP 도구 서버(MCPilot0001)와 그것을 돌리는 Node.js가 들어 있습니다. 따로 설치할 것이 없습니다.
 | `CHECKSUMS.sha256`, `RELEASE_MANIFEST.json` | 무결성 확인과 빌드 정보 | |
+
+Windows 포터블, macOS 앱, 헤드리스 번들에는 MCP 도구 서버(MCPilot0001)와 그것을 돌리는 Node.js가 들어 있습니다. 따로 설치할 것이 없습니다.
 
 받은 뒤 무결성을 먼저 확인합니다.
 
@@ -30,6 +33,19 @@ Windows PowerShell에서는 `Get-FileHash <파일> -Algorithm SHA256`의 값을 
 1. zip을 원하는 폴더에 풉니다. 설치 과정이나 관리자 권한이 필요 없습니다.
 2. `MicroAgent\Micro Agent.exe`를 실행합니다. 백엔드(sidecar)가 `127.0.0.1`의 빈 포트에서 함께 뜨고, 창을 닫으면 같이 종료됩니다.
 3. 데이터(대화 기록, 설정, 가져온 프로필)는 실행 파일 옆 `data\` 폴더에 저장됩니다(`portable.flag`가 있을 때). 폴더째 옮기면 그대로 이어서 쓸 수 있습니다.
+
+### 2.1a macOS 데스크톱
+
+macOS 앱은 Apple Developer ID 서명과 공증(notarization)이 없는 빌드입니다(임시 서명만). 그래서 내려받은 앱은 처음 한 번 macOS가 실행을 막습니다.
+
+1. zip을 풀고 `Micro Agent.app`을 응용 프로그램 폴더로 옮깁니다. Apple silicon은 `macos-arm64`, Intel Mac은 `macos-x64`입니다.
+2. 터미널에서 다음을 실행합니다.
+   ```
+   xattr -dr com.apple.quarantine "/Applications/Micro Agent.app"
+   ```
+   또는 앱을 한 번 열려고 한 뒤 시스템 설정 > 개인정보 보호 및 보안에서 "그래도 열기"를 누릅니다.
+3. 앱을 엽니다. 백엔드가 `127.0.0.1`의 빈 포트에서 함께 뜨고, 앱을 종료하면 같이 종료됩니다.
+4. 데이터는 `~/Library/Application Support/com.cdepilot.microagent`에 저장됩니다. macOS에는 포터블 모드가 없습니다.
 
 ### 2.2 헤드리스 백엔드와 웹 UI
 
@@ -186,3 +202,5 @@ my-agent/
 | 설정 저장이 403 | 프로필이 `allow_settings_edit: false`. 다른 프로필로 실행 |
 | 프로필이 시작되지 않음 | `micro-agent profile validate`의 오류 메시지 |
 | 데스크톱 창이 비어 있음 | WebView2 런타임 설치 여부 |
+| macOS: "확인되지 않은 개발자" 또는 "손상되었기 때문에 열 수 없습니다" | 서명·공증이 없는 빌드라서입니다. 2.1a의 `xattr -dr com.apple.quarantine` 명령을 실행 |
+| macOS: 앱이 바로 꺼짐 | 앱 경로 중간에 심볼릭 링크가 있으면 실행되지 않습니다(Tauri 보안 검사). 응용 프로그램 폴더처럼 링크가 없는 위치로 옮겨 실행 |

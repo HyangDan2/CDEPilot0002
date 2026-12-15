@@ -1,5 +1,5 @@
 name: release-rc
-# WO-MA-R10-0001 Phase 04/Release: Windows portable desktop + headless bundles + offline bundle.
+# WO-MA-R10-0001 Phase 04/Release: Windows portable desktop + macOS app + headless bundles + offline bundle.
 # Standard GitHub-hosted runners only, run on demand or on an RC tag. A Draft release is created only
 # for a v1.0.0-rc.* tag (or when asked on dispatch); it is never published from here.
 on:
@@ -167,8 +167,13 @@ jobs:
             .release/out/*.json
           retention-days: 14
 
+  macos:
+    # Apple silicon + Intel "Micro Agent.app" (ad-hoc signed, not notarized); see release-macos.yml.
+    uses: ./.github/workflows/release-macos.yml
+    secrets: inherit
+
   draft-release:
-    needs: [windows, linux]
+    needs: [windows, linux, macos]
     if: startsWith(github.ref, 'refs/tags/v1.0.0-rc.') || inputs.draft_release
     runs-on: ubuntu-latest
     permissions:
@@ -200,7 +205,7 @@ jobs:
           LIVE_STATUS: "${{ inputs.live_status || 'BLOCKED - no approved live provider key; tests/e2e/test_live.py not run' }}"
         run: |
           mkdir -p .release/assets
-          cp .release/dl/windows/* .release/dl/linux/* .release/assets/
+          cp .release/dl/windows/* .release/dl/linux/* .release/dl/macos-arm64/* .release/dl/macos-x64/* .release/assets/
           cp docs/RELEASE_QA_AND_UAT_REPORT.md ".release/assets/UAT-CHECKLIST-and-QA-REPORT-${TAG}.md"
           for J in qa-evidence/*.json; do cp "$J" ".release/assets/qa-evidence-$(basename "$J")"; done
           EV=""; for J in .release/assets/*.json; do case "$J" in *DEPENDENCY_LICENSE*) ;; *) EV="$EV --evidence $J";; esac; done

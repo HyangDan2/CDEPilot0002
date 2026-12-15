@@ -1,0 +1,177 @@
+name: release-macos
+# macOS desktop bundles ("Micro Agent.app", Apple silicon and Intel) with the same contents as the Windows
+# portable build: frozen sidecar, web UI, MCPilot0001 and a pinned Node.js inside the app.
+# Standard GitHub-hosted runners only. Ad-hoc signed, not notarized (no Apple Developer ID).
+# Called by release-rc.yml for every RC; dispatch on its own to add macOS assets to an existing Draft
+# (attach_to_draft) without touching that Draft's other assets. Never publishes a release.
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      attach_to_draft:
+        description: "Add the macOS assets to the existing Draft release of the tag below"
+        type: boolean
+        default: false
+      tag:
+        description: "Draft release tag"
+        type: string
+        default: "v1.0.0-rc.4"
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: "1"
+  PYINSTALLER: "pyinstaller==6.16.0"
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macos-15 arm64 hosted capacity kept cancelling this job ("not acquired by Runner"); macos-14 is arm64 too.
+          - { runner: macos-14, arch: arm64, node: darwin-arm64 }
+          - { runner: macos-15-intel, arch: x64, node: darwin-x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout (sha256 repository)
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q --object-format=sha256 .
+          git config core.autocrlf false
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+          git config --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: "apps/web/package-lock.json\napps/desktop/package-lock.json\npackages/mcpilot-build/package-lock.json" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: apps/backend/requirements.txt }
+      - name: Rust toolchain (preinstalled rustup)
+        run: rustup toolchain install stable --profile minimal && rustup default stable && cargo --version
+      - name: Lineage audit
+        run: python scripts/sync-upstream/lineage.py verify
+      - name: Web build
+        run: npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build
+      - name: MCP runtime (vendored MCPilot0001 + pinned Node.js, shipped inside the app)
+        run: |
+          npm ci --prefix packages/mcpilot-build --no-audit --no-fund
+          node packages/mcpilot-build/build.mjs runtime/mcpilot
+          python scripts/release/fetch-node.py ${{ matrix.node }} runtime/node
+      - name: Frozen backend (sidecar + headless) and smoke
+        env: { MICRO_REQUIRE_RUNTIME: "1" }
+        run: |
+          python -m pip install -r apps/backend/requirements.txt "$PYINSTALLER"
+          PY=python bash apps/desktop/build/build-sidecar.sh
+      - name: Desktop shell (Tauri .app)
+        run: |
+          npm --prefix apps/desktop ci --no-audit --no-fund
+          cd apps/desktop && npx tauri build --bundles app
+      - name: Package macOS app + headless
+        run: |
+          python scripts/release/package.py macos .release/out
+          python scripts/release/package.py headless .release/out
+      - name: Headless bundle smoke (extracted, scripted mock provider)
+        run: |
+          mkdir -p .release/smoke-headless && tar -xzf .release/out/*-headless.tar.gz -C .release/smoke-headless
+          python scripts/release/smoke_headless.py .release/smoke-headless/micro-agent .release/out/smoke-headless-macos-${{ matrix.arch }}.json
+      - name: Desktop app check (real app binary, MCP before chat, real MCPilot tool call)
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_BASE_URL: ${{ vars.NVIDIA_BASE_URL }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+        run: bash scripts/release/native-diag-macos.sh .release/out/MicroAgent-*-macos-${{ matrix.arch }}.zip .release/diag
+      - name: Keep the check summary as release evidence
+        if: always()
+        run: |
+          mkdir -p .release/out
+          [ -f .release/diag/macos-native-summary.txt ] && cp .release/diag/macos-native-summary.txt .release/out/native-check-macos-${{ matrix.arch }}.txt || true
+          ls -la .release/out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            .release/out/*.zip
+            .release/out/*.tar.gz
+            .release/out/*.json
+            .release/out/*.txt
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-diag-${{ matrix.arch }}
+          path: .release/diag
+          retention-days: 7
+
+  attach-to-draft:
+    needs: macos
+    # always(): an arch whose job did not finish (e.g. no hosted runner) is left out and named in the manifest.
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.attach_to_draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: .release/dl, pattern: "macos-*", merge-multiple: false }
+      - name: Add macOS assets, extend CHECKSUMS.sha256 and RELEASE_MANIFEST.json (other assets untouched)
+        run: |
+          set -euo pipefail
+          R="repos/${GITHUB_REPOSITORY}/releases"
+          ID=$(gh api "$R?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)
+          [ -n "$ID" ] || { echo "no release for $TAG"; exit 1; }
+          [ "$(gh api "$R/$ID" --jq .draft)" = "true" ] || { echo "release $TAG is not a draft; refusing to touch it"; exit 1; }
+          mkdir -p .release/mac .release/meta
+          BUILT=""
+          for A in arm64 x64; do
+            if ls .release/dl/macos-$A/*-macos-$A.zip >/dev/null 2>&1; then cp .release/dl/macos-$A/* .release/mac/; BUILT="$BUILT $A"; fi
+          done
+          [ -n "$BUILT" ] || { echo "no macOS build finished"; exit 1; }
+          echo "BUILT=$BUILT" >> "$GITHUB_ENV"
+          ls -la .release/mac
+          gh api "$R/$ID/assets?per_page=100" > .release/meta/assets.json
+          for N in CHECKSUMS.sha256 RELEASE_MANIFEST.json; do
+            AID=$(jq -r --arg n "$N" '.[] | select(.name==$n) | .id' .release/meta/assets.json)
+            gh api -H "Accept: application/octet-stream" "$R/assets/$AID" > ".release/meta/$N"
+          done
+          python3 - "$GITHUB_SHA" "$BUILT" <<'EOF'
+          import hashlib, json, sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+          mac, meta = Path(".release/mac"), Path(".release/meta")
+          sums = (meta / "CHECKSUMS.sha256").read_text().splitlines()
+          man = json.loads((meta / "RELEASE_MANIFEST.json").read_text())
+          names = {f.name for f in mac.iterdir()}
+          sums = [l for l in sums if l.split("  ", 1)[-1] not in names]
+          man["assets"] = [a for a in man["assets"] if a["name"] not in names]
+          for f in sorted(mac.iterdir()):
+              d = hashlib.sha256(f.read_bytes()).hexdigest()
+              sums.append(f"{d}  {f.name}")
+              kind = ("macos-desktop" if "-macos-" in f.name else "headless" if "headless" in f.name
+                      else "evidence")
+              man["assets"].append({"name": f.name, "bytes": f.stat().st_size, "sha256": d, "kind": kind,
+                                    "build_commit": sys.argv[1]})
+          for f in sorted(mac.glob("*.json")):
+              man.setdefault("evidence", {})[f.name] = json.loads(f.read_text())
+          man["additional_builds"] = [b for b in man.get("additional_builds", []) if b.get("platform") != "macos"] + [{
+              "platform": "macos", "arch": sys.argv[2].split(), "build_commit": sys.argv[1],
+              "not_built": [a for a in ("arm64", "x64") if a not in sys.argv[2].split()],
+              "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "signing": "ad-hoc (no Apple Developer ID), not notarized",
+              "note": "Added to this Draft after the Windows/Linux build; those assets are unchanged."}]
+          (meta / "CHECKSUMS.sha256").write_text("\n".join(sums) + "\n")
+          (meta / "RELEASE_MANIFEST.json").write_text(json.dumps(man, indent=2, ensure_ascii=False) + "\n")
+          print(len(sums), "checksum lines")
+          EOF
+          (cd .release/mac && grep -F -f <(ls) ../meta/CHECKSUMS.sha256 | sha256sum -c -)
+          for F in .release/mac/* .release/meta/CHECKSUMS.sha256 .release/meta/RELEASE_MANIFEST.json; do
+            N=$(basename "$F")
+            AID=$(jq -r --arg n "$N" '.[] | select(.name==$n) | .id' .release/meta/assets.json)
+            [ -n "$AID" ] && gh api -X DELETE "$R/assets/$AID"
+            curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary @"$F" "https://uploads.github.com/${R}/${ID}/assets?name=${N// /%20}" -o /dev/null
+            echo "uploaded $N"
+          done

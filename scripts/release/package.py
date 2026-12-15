@@ -2,6 +2,7 @@
 """Assemble release bundles from built pieces (used by .github/workflows/release-rc.yml).
 
   package.py portable  OUT_DIR   # Windows portable desktop: shell exe + sidecar + web + portable.flag
+  package.py macos     OUT_DIR   # macOS desktop: "Micro Agent.app" with sidecar + web inside, ad-hoc signed, zipped
   package.py headless  OUT_DIR   # frozen backend only (serve / run / profile / info), any OS
   package.py manifest  ASSET_DIR --tag T --commit C [--evidence f.json ...]  # CHECKSUMS.sha256 + RELEASE_MANIFEST.json
 """
@@ -35,6 +36,25 @@ MCP tools (profile reference-mcp) run on the MCPilot0001 server and Node.js insi
 else to install. Switching profiles in Settings applies after you quit and reopen the app.
 Requirements: Windows 10/11 x64 with the Microsoft Edge WebView2 runtime (built into Windows 11).
 Headless use: sidecar\\micro-agent\\micro-agent.exe --help
+"""
+
+README_MACOS = """Micro Agent {v} (macOS {arch})
+
+This build is not signed with an Apple Developer ID and not notarized (ad-hoc signature only), so macOS
+blocks the first launch of a downloaded copy. One-time setup:
+
+1. Unzip and move "Micro Agent.app" to Applications.
+2. In Terminal run:
+     xattr -dr com.apple.quarantine "/Applications/Micro Agent.app"
+   (Or try to open the app once, then System Settings > Privacy & Security > "Open Anyway".)
+3. Open Micro Agent, then Settings (gear icon): enter the model provider's address, model and API key.
+   Nothing is sent anywhere until you do.
+
+Data lives in ~/Library/Application Support/com.cdepilot.microagent (no portable mode on macOS).
+MCP tools (profile reference-mcp) run on the MCPilot0001 server and Node.js inside the app; nothing else
+to install. Switching profiles in Settings applies after you quit and reopen the app.
+Requirements: macOS 12 or later, {need}.
+Headless use: "Micro Agent.app/Contents/Resources/sidecar/micro-agent/micro-agent" --help
 """
 
 README_HEADLESS = """Micro Agent {v} headless ({plat})
@@ -86,6 +106,41 @@ def portable(out: Path) -> int:
     return 0
 
 
+def macos(out: Path) -> int:
+    """Wrap the Tauri .app with the frozen sidecar and web UI under Contents/Resources (the shell's resource_dir).
+
+    tauri.macos.conf.json bundles no resources; they are copied here with ditto so the PyInstaller tree keeps its
+    symlinks and modes, then the whole bundle gets one ad-hoc signature (no Developer ID, no notarization).
+    """
+    import subprocess
+
+    bundle = ROOT / "apps" / "desktop" / "src-tauri" / "target" / "release" / "bundle" / "macos" / "Micro Agent.app"
+    if not bundle.is_dir():
+        raise SystemExit(f"desktop app bundle missing: {bundle}")
+    arch = {"arm64": "arm64", "x86_64": "x64"}[platform.machine()]
+    stage = out / "MicroAgent"
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(parents=True)
+    app = stage / "Micro Agent.app"
+    res = app / "Contents" / "Resources"
+    run = lambda *cmd: subprocess.run([str(c) for c in cmd], check=True)
+    run("ditto", bundle, app)
+    run("ditto", SIDECAR, res / "sidecar" / "micro-agent")
+    run("ditto", ROOT / "apps" / "web" / "dist", res / "web")
+    for node in (res / "sidecar" / "micro-agent").rglob("runtime/node/node"):
+        node.chmod(0o755)
+    run("codesign", "--force", "--deep", "--sign", "-", app)
+    run("codesign", "--verify", "--deep", "--strict", "--verbose=2", app)
+    need = "Apple silicon (M1 or later)" if arch == "arm64" else "Intel Mac"
+    (stage / "README.txt").write_text(README_MACOS.format(v=VERSION, arch=arch, need=need), encoding="utf-8")
+    shutil.copy2(ROOT / "upstream" / "licenses" / "CHAI-THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
+    z = out / f"MicroAgent-{VERSION}-macos-{arch}.zip"
+    z.unlink(missing_ok=True)
+    run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", stage, z)
+    print(z, z.stat().st_size)
+    return 0
+
+
 def headless(out: Path) -> int:
     if not SIDECAR.is_dir():
         raise SystemExit("frozen backend missing: run apps/desktop/build/build-sidecar.sh")
@@ -106,7 +161,7 @@ def headless(out: Path) -> int:
     return 0
 
 
-KIND = [("DEPENDENCY_LICENSE", "license-inventory"), ("portable.zip", "windows-portable-desktop"), ("headless", "headless"), ("offline", "offline-bundle"),
+KIND = [("DEPENDENCY_LICENSE", "license-inventory"), ("portable.zip", "windows-portable-desktop"), ("-macos-", "macos-desktop"), ("headless", "headless"), ("offline", "offline-bundle"),
         ("web.zip", "web-bundle"), ("UAT", "uat-checklist")]
 
 
@@ -154,7 +209,7 @@ def manifest(assets: Path, tag: str, commit: str, evidence: list[str]) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["portable", "headless", "manifest"])
+    ap.add_argument("cmd", choices=["portable", "macos", "headless", "manifest"])
     ap.add_argument("dir")
     ap.add_argument("--tag", default="")
     ap.add_argument("--commit", default="")
@@ -164,6 +219,8 @@ if __name__ == "__main__":
     d.mkdir(parents=True, exist_ok=True)
     if a.cmd == "portable":
         sys.exit(portable(d))
+    if a.cmd == "macos":
+        sys.exit(macos(d))
     if a.cmd == "headless":
         sys.exit(headless(d))
     sys.exit(manifest(d, a.tag, a.commit, a.evidence))

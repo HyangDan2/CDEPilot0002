@@ -3,6 +3,7 @@
 
   fetch-node.py win-x64 OUT_DIR     # OUT_DIR/node.exe + LICENSE
   fetch-node.py linux-x64 OUT_DIR   # OUT_DIR/node + LICENSE
+  fetch-node.py darwin-arm64 OUT_DIR / darwin-x64 OUT_DIR   # macOS (Apple silicon / Intel): OUT_DIR/node + LICENSE
 
 The archive is checked against the SHA-256 pinned below (copied from nodejs.org SHASUMS256.txt) before use.
 Node.js is MIT licensed; its LICENSE (which also lists bundled third-party code) ships next to the binary.
@@ -22,6 +23,8 @@ VERSION = "v22.24.0"  # Node.js 22 "Jod" LTS, security release of 2026-12-07; MC
 SHA256 = {
     "win-x64": ("zip", "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366"),
     "linux-x64": ("tar.xz", "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2"),
+    "darwin-arm64": ("tar.xz", "f9ae3f7a1f6b2824904a30a5c9bb0b9cd9ef0d8fbc1f1c9545adaa5bc8f071b8"),
+    "darwin-x64": ("tar.xz", "69056ebc84cffca68420333923a49f5add99040b42d3245d72d55f21b0f09322"),
 }
 
 
