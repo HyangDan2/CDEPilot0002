@@ -9,17 +9,20 @@
     },
     "stream_contract_run_end": {
       "pass": true,
-      "detail": "{\"type\": \"run.end\", \"run_id\": \"0ca7128d469e47bc8dbfbda1a4bc1d77\", \"thread_id\": \"1e81f7897b014f3a8e83513bcb44f01b\", \"status\": \"completed\", \"finish_reason\": \"stop\", \"truncated\": false, \"delta_count\": 1, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5, \"total_tokens\": 15}, \"elapsed_ms\": 132, \"approvals\": 0}"
+      "detail": "{\"type\": \"run.end\", \"run_id\": \"8a4aecfdb3f540baa5e20199d13db938\", \"thread_id\": \"78b3cf1074414df09ff4e8d1f9f20914\", \"status\": \"completed\", \"finish_reason\": \"stop\", \"truncated\": false, \"delta_count\": 1, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5, \"total_tokens\": 15}, \"elapsed_ms\": 140, \"approvals\": 0}"
     },
     "reference_profiles": {
       "pass": true,
       "detail": "general,reference-mcp"
     },
+    "bundled_mcpilot_tool_call": {
+      "pass": true,
+      "detail": "{\"type\": \"tool.result\", \"run_id\": \"6fe5d11b5ee2474e9e526b7c83d59f6f\", \"thread_id\": \"c6c55eb62d3542c19e65aa405af8eb59\", \"call_id\": \"call_f798f259\", \"name\": \"mcpilot_calculator_percentage\", \"content_head\": \"{\\\"amount\\\":225}\", \"status\": \"success\"}"
+    },
     "info": {
       "pass": true,
-      "detail": "{\n  \"product_version\": \"1.0.0-rc.2\",\n  \"contract_version\": \"1.1.0\",\n  \"engine\": {\n    \"name\": \"CHAI\",\n    \"source_repository\": \"HyangDan2/QBPilot0001\",\n    \"source_branch\": \"wo-chai-b03-uat-hf02\",\n   "
+      "detail": "{\n  \"product_version\": \"1.0.0-rc.3\",\n  \"contract_version\": \"1.1.0\",\n  \"engine\": {\n    \"name\": \"CHAI\",\n    \"source_repository\": \"HyangDan2/QBPilot0001\",\n    \"source_branch\": \"wo-chai-b03-uat-hf02\",\n   "
     }
   },
-  "passed": true,
-  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset smoke-headless-linux.json"
+  "passed": true
 }

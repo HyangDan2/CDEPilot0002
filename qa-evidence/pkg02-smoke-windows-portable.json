@@ -10,7 +10,7 @@
     },
     "capabilities": {
       "pass": true,
-      "detail": "1.0.0-rc.2 profile=general"
+      "detail": "1.0.0-rc.3 profile=general"
     },
     "web_ui_served": {
       "pass": true,
@@ -22,7 +22,7 @@
     },
     "sidecar_process": {
       "pass": true,
-      "detail": "pids=2124"
+      "detail": "pids=3620"
     },
     "sidecar_stops_with_shell": {
       "pass": true,
@@ -33,7 +33,6 @@
       "detail": "files kept"
     }
   },
-  "started": "2026-12-15T01:13:46.2101296+00:00",
-  "passed": true,
-  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset smoke-windows-portable.json"
+  "started": "2026-12-15T08:55:52.9127109+00:00",
+  "passed": true
 }

@@ -1,12 +1,14 @@
 # Micro Agent R1.0 릴리스 QA 및 UAT 보고서
 
-WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.2 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`)
+WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.3 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`) · MCP 서버 MCPilot0001 @ `9ba90647319e` (번들 포함)
 
-**최종 상태: READY FOR PO UAT.** 필수 엔지니어링 게이트가 모두 통과했습니다. 실제 NVIDIA Provider로 한 필수 Live 검증(Gate 02, QA-03)은 CI run 49434347445에서 통과했고(여러 턴 기억 PASS, 다단계 도구 작업 3/3), Critical·High 결함은 없습니다. 실화면 항목 PKG-09~11은 PO UAT로 이관했으며 PASS로 세지 않았습니다. PO UAT 승인 전까지 정식 릴리스로 승격하지 않습니다.
+**최종 상태: READY FOR PO UAT (rc.3 재시험).** 필수 엔지니어링 게이트가 모두 통과했습니다. 실제 NVIDIA Provider로 한 필수 Live 검증(Gate 02, QA-03)은 CI run 49500668490에서 통과했고(여러 턴 기억 PASS, 다단계 도구 작업 3/3, 번들 MCPilot 도구 호출 PASS), 엔지니어링 QA 기준 Critical·High 결함은 없습니다. 실화면 항목 PKG-09~11은 PO UAT로 이관했으며 PASS로 세지 않았습니다. PO UAT 승인 전까지 정식 릴리스로 승격하지 않습니다.
 
 Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번호를 rc.2로 올렸습니다(9장). rc.1 Draft는 이 수정 전 번들이라 쓰지 않습니다.
 
 **PO UAT 1차 리뷰(2026-12-15): rc.2 불합격, rc.3 필요.** UAT 14개 중 9개는 PO 확인 PASS이고 UAT-01은 실행·화면까지 확인했습니다. UAT-10(프로필 전환 IPC 오류, High), UAT-07(reference-mcp 텍스트 첨부), UAT-12(화면 디자인)가 통과하지 못했고, UAT-06(MCPilot 연동)은 환경 미준비로 유효한 시험이 아니어서 재시험이 필요합니다(11장).
+
+**rc.3(2026-12-15):** 1차 리뷰의 결함 3건을 고치고, MCPilot0001과 Node.js를 번들에 넣어 앱만 실행하면 MCP가 동작하게 했습니다(`MCPILOT_HOME`, Node.js 설치 불필요). UAT-06, 07, 10은 PO 재시험이 필요하고, UAT-12 화면 재설계는 PO 승인 전이라 넣지 않았습니다(11.6).
 
 판정 원칙: Mock 결과는 Live PASS로 올리지 않았고, CI 빌드 성공은 실제 GUI PASS로 세지 않았으며, Deferred는 PASS로 집계하지 않았습니다.
 
@@ -16,30 +18,31 @@ Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번
 |---|---|---|
 | Gate 00 업스트림 선정·계약 동결 | PASS | CHAI 선정(가중 96 대 50), Hard Filter 통과, 계약 1.0.0 동결, 독립 기동 PoC |
 | Gate 01 엔진 포팅·Compact UI | PASS | 엔진 단독 실행, Mock UI E2E, 계약 정합성(mock·실제 백엔드 동일 검사), 계보 검증, 신규 Agent Loop 0 |
-| Gate 02 Live 런타임 통합 | PASS | E2E-01~12 PASS(결정적 mock LLM), 필수 Live 실행 PASS(NVIDIA, CI run 49434347445), MCPilot0001 상호운용 PASS(로컬, mock이 호출 유도) |
+| Gate 02 Live 런타임 통합 | PASS | E2E-01~12 PASS(결정적 mock LLM), 필수 Live 실행 PASS(NVIDIA, CI run 49500668490), MCPilot0001 상호운용 PASS(CI, Live 모델 포함, 번들 런타임) |
 | Gate 03 프로필 플랫폼 | PASS | 프로필만으로 2종 구성, 제품별 엔진 수정 0, 검증·런타임 권한·비밀 분리 PASS |
 | Gate 04 독립 배포 | PASS | PKG-01~08 PASS, PKG-09~11 DEFERRED TO PO UAT(6장) |
 | Gate 05 교차 QA | PASS | 3장. QA-11 실화면은 Deferred. Critical 0, High 0 |
 
 ## 2. 테스트 실행 결과
 
-최종 후보 코드(beta `be8da76`, 1.0.0-rc.2)에서 실행한 결과입니다. 패키징 결과는 같은 패키징 코드로 돈 release-rc 실행입니다.
+최종 후보 코드(beta `efc3489`, 1.0.0-rc.3)에서 실행한 결과입니다. 패키징 결과는 같은 패키징 코드로 돈 release-rc 실행입니다.
 
 | 묶음 | 결과 | 비고 |
 |---|---|---|
-| pytest 전체, 로컬 (MCPilot0001 포함, Live 키 없음) | 73 passed, 3 skipped | skipped 3건은 Live 테스트(이 환경에는 키가 없음) |
-| pytest 전체, CI (Live 키 있음, MCPilot0001 없음) | 70 passed, 6 skipped | run 49434347445. Live 2건 PASS, 건너뛴 6건은 비공개 MCPilot0001이 필요한 테스트 |
-| Unit (프로필, 정책, 계약 호환, 아키텍처 가드) | 27 PASS | `tests/unit` |
-| Live E2E (`tests/e2e/test_live.py`) | 2 PASS, 1 SKIPPED | 4장의 Live 표, `qa-evidence/qa03-live-ci.json` |
+| pytest 전체, 로컬 (Live 키 없음) | 77 passed, 3 skipped | skipped 3건은 Live 테스트(이 환경에는 키가 없음) |
+| pytest 전체, CI (Live 키 있음) | 80 passed, 0 skipped | run 49500668490. rc.3부터 MCPilot0001을 저장소에 넣어 CI에서도 MCP 테스트가 돕니다 |
+| Unit (프로필, 정책, 계약 호환, 아키텍처 가드) | 28 PASS | `tests/unit` |
+| Live E2E (`tests/e2e/test_live.py`) | 3 PASS | 4장의 Live 표, `qa-evidence/qa03-live-ci.json` |
 | Contract (mock 백엔드와 실제 백엔드에 같은 검사) | 20 PASS | `tests/integration/test_contract.py` |
 | Product E2E E2E-01~12 (+09b, 12b) | 14 PASS | 실제 백엔드, 결정적 mock LLM |
-| 프로필 런타임·MCPilot 상호운용 | 9 PASS | stdio와 Streamable HTTP, 키만 있을 때 Provider 기본값 |
+| 프로필 런타임·MCPilot 상호운용 | 12 PASS | stdio와 Streamable HTTP, 키만 있을 때 Provider 기본값, 번들 런타임(MCPILOT_HOME 없음), `.env` 우선순위, Windows 권한 비트(MM-P01) |
 | UI 클라이언트 E2E (웹 클라이언트 모듈을 mock·실제 백엔드에 구동) | 2 PASS | Mock UI E2E |
 | 웹 번들 제공 | 1 PASS | |
 | 웹 `tsc --noEmit`, `npm run build` | PASS | |
 | 업스트림 자체 검사 (QA-01) | 30/31, 원본과 동일 | 3장 QA-01 |
-| CI `ci.yml` (Linux) run 49434347445 | success | 계보 검증 + pytest(Live 포함) + 웹 빌드 |
-| `release-rc.yml` run 49435173266 (beta `470363a`, rc.2) | Windows, Linux, Draft 모두 success | PKG 증거, QA-16, 자산 해시 확인 |
+| CI `ci.yml` (Linux) run 49500668490 | success | 계보 검증 + MCPilot 빌드 + pytest(Live 포함) + 웹 빌드 |
+| `release-rc.yml` run 49500974730 (beta `efc3489`, rc.3) | Windows, Linux, Draft 모두 success | PKG 증거(번들 MCPilot 도구 호출 포함), QA-16, 자산 해시 확인 |
+| `release-rc.yml` run 49498091244 (beta `8fc73b2`, rc.3 첫 빌드) | Windows 실패 | Windows 번들에서 MCPilot 서버가 모듈을 모두 거부하고 종료. 원인과 수정은 7장 |
 
 ### 2.1 E2E 시나리오
 
@@ -48,7 +51,7 @@ Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번
 | E2E-01 | 일반 대화 스트리밍 | PASS (mock) |
 | E2E-02 | 여러 턴 문맥 유지 | PASS (mock) · Live PASS |
 | E2E-03 | 여러 도구 다단계 작업 | PASS (mock) · Live PASS 3/3 |
-| E2E-04 | MCP 연결과 도구 발견 | PASS (MCPilot0001 stdio, HTTP) |
+| E2E-04 | MCP 연결과 도구 발견 | PASS (MCPilot0001 stdio, HTTP) · Live PASS |
 | E2E-05 | MCP 도구 목록 갱신 | PASS |
 | E2E-06 | 첨부 분석 | PASS |
 | E2E-07 | Artifact 생성·다운로드(승인 후) | PASS |
@@ -91,29 +94,30 @@ Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번
 
 ## 4. 자원 측정 (QA-16)
 
-환경: GitHub `ubuntu-latest` 러너(Linux x86_64, 4 vCPU), frozen 헤드리스 번들, 결정적 mock Provider. 작업: `CALL calc {"expression": "6*7"}` 10회(도구 호출 1회 + 최종 답). 증거: `qa-evidence/qa16-benchmark-linux.json` (release-rc run 49435173266, rc.2 번들).
+환경: GitHub `ubuntu-latest` 러너(Linux x86_64, 4 vCPU), frozen 헤드리스 번들, 결정적 mock Provider. 작업: `CALL calc {"expression": "6*7"}` 10회(도구 호출 1회 + 최종 답). 증거: `qa-evidence/qa16-benchmark-linux.json` (release-rc run 49500974730, rc.3 번들).
 
 | 지표 | 값 |
 |---|---|
-| 시작 시간(`/healthz` 응답까지) | 0.94초 |
+| 시작 시간(`/healthz` 응답까지) | 0.99초 |
 | 대기 메모리(RSS) | 109.1 MB |
 | 실행 중 최대 메모리(RSS) | 142.1 MB |
-| 작업 지연(중앙값 / p90 / 최대) | 0.265 / 0.320 / 0.551초 |
+| 작업 지연(중앙값 / p90 / 최대) | 0.279 / 0.280 / 0.623초 |
 | 작업 성공률 | 10/10 |
-| 헤드리스 번들(풀린 크기 / tar.gz) | 151.3 MB / 69.1 MB |
-| Windows 포터블 zip / 헤드리스 zip | 45.4 MB / 42.6 MB |
-| 오프라인 번들(Linux 휠만 / Windows 휠까지 넣은 Release 자산) / 웹 번들 | 96.8 MB / 126.8 MB / 0.3 MB |
+| 헤드리스 번들(풀린 크기 / tar.gz) | 281.3 MB / 114.4 MB (rc.2 151.3 / 69.1, 늘어난 대부분은 동봉 Node.js) |
+| Windows 포터블 zip / 헤드리스 zip | 79.3 MB / 76.5 MB (rc.2 45.4 / 42.6) |
+| 오프라인 번들(Linux 휠만 / Windows 휠까지 넣은 Release 자산) / 웹 번들 | 97.5 MB / 127.6 MB / 0.3 MB |
 | LLM 호출 수 | 측정 안 함: 엔진이 호출 수를 보고하지 않고, 추정하지 않음 |
 | 토큰 (Live, Provider 보고값) | 아래 Live 표 |
 
-**Live 실행 (Provider 실측).** 환경: GitHub `ubuntu-latest`, 소스 실행 백엔드, NVIDIA `https://integrate.api.nvidia.com/v1`, 모델 `nvidia/nemotron-3.5-super-vl-120b-a12b`. run 49434347445, beta `be8da76`. 토큰은 run.end의 Provider 보고값입니다.
+**Live 실행 (Provider 실측).** 환경: GitHub `ubuntu-latest`, 소스 실행 백엔드, NVIDIA `https://integrate.api.nvidia.com/v1`, 모델 `nvidia/nemotron-3.5-super-vl-120b-a12b`. run 49500668490, beta `efc3489`. 토큰은 run.end의 Provider 보고값입니다.
 
 | 작업 | 결과 | 시간 | 입력 / 출력 토큰 |
 |---|---|---|---|
-| 여러 턴 기억(두 번째 턴에 이름 답하기, 두 턴 합계 시간) | PASS | 2.43초 | 5,448 / 37 |
-| calc·word_count 다단계 1회차 | PASS | 3.08초 | 10,972 / 226 |
-| 다단계 2회차 | PASS | 3.12초 | 10,972 / 237 |
-| 다단계 3회차 | PASS | 3.12초 | 10,972 / 225 |
+| 여러 턴 기억(두 번째 턴에 이름 답하기, 두 턴 합계 시간) | PASS | 2.11초 | 5,448 / 33 |
+| calc·word_count 다단계 1회차 | PASS | 3.18초 | 10,972 / 246 |
+| 다단계 2회차 | PASS | 2.77초 | 10,972 / 223 |
+| 다단계 3회차 | PASS | 3.11초 | 10,972 / 232 |
+| MCPilot 도구 호출("1250의 18%", `mcpilot_calculator_percentage`, 번들 런타임) | PASS | 3.67초 | 9,085 / 117 |
 
 업스트림 비교: CHAI 원본은 데스크톱 RC 형태로만 배포돼 같은 조건의 비교 환경이 없어 생략했습니다(선택 항목). 지연은 mock 응답 기준이라 실제 모델 지연을 뜻하지 않습니다.
 
@@ -123,8 +127,8 @@ Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번
 |---|---|
 | 실행되는 Agent Runner | `chai_host/agent.py`의 Deep Agents `create_deep_agent` (원본 그대로, PyPI 0.7.46 고정) |
 | 도구 실행·컨텍스트 관리·복구 | Deep Agents·LangGraph 미들웨어와 체크포인트(원본), MCP는 `langchain-mcp-adapters` 0.3.2 |
-| 원본 파일 매핑 | `upstream/manifest.json` 5개 모듈 40개 파일, 원본 blob 해시 일치 (`lineage.py verify` PASS, Linux·Windows CI 모두) |
-| 로컬 패치 | common-engine 15개 중 4개 파일(191줄 패치, 모두 추가형), web-adapter 9개 중 2개, web-package 4개 중 2개, desktop-shell 10개 중 7개, desktop-package 2개 중 2개 |
+| 원본 파일 매핑 | `upstream/manifest.json` 6개 모듈 84개 파일(rc.3에서 MCPilot0001 44개 추가), 원본 blob 해시 일치 (`lineage.py verify` PASS, Linux·Windows CI 모두) |
+| 로컬 패치 | common-engine 15개 중 4개 파일(191줄 패치, 모두 추가형), web-adapter 9개 중 2개, web-package 4개 중 2개, desktop-shell 10개 중 7개, desktop-package 2개 중 2개, mcpilot 44개 중 1개(MM-P01, Windows 권한 검사) |
 | 어댑터 역할 | `apps/backend/micro_backend`: 수명주기, 프로필→환경 변환, 게이트웨이(모듈 가드·토큰·로고). 실행 계획·도구 선택 없음 |
 | 중복 Agent Loop | 없음 (QA-02 가드) |
 | Mock 런타임의 제품 유입 | 없음 (mock은 `tests/fixtures`에만, 제품 코드 import 0) |
@@ -137,11 +141,11 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 |---|---|---|
 | PKG-01 웹 빌드·런타임 연결 | PASS | CI 웹 빌드, `test_backend_serves_web_bundle`, 포터블 스모크 web_ui_served |
 | PKG-02 Windows 포터블 빌드 | PASS | `qa-evidence/pkg02-smoke-windows-portable.json` (sidecar 기동·종료, 데이터 폴더 유지, 프로세스 수준) |
-| PKG-03 Windows 헤드리스 CLI | PASS | `qa-evidence/pkg03-smoke-headless-windows.json` (풀린 zip에서 도구 실행·이벤트·프로필·info) |
+| PKG-03 Windows 헤드리스 CLI | PASS | `qa-evidence/pkg03-smoke-headless-windows.json` (풀린 zip에서 도구 실행·이벤트·프로필·info, PATH에 Node.js 없이 번들 MCPilot 도구 호출 225) |
 | PKG-04 번들 구성·해시 | PASS | release-rc가 `CHECKSUMS.sha256` 생성 후 `sha256sum -c`로 확인 |
 | PKG-05 오프라인 의존성 무결성 | PASS | `qa-evidence/pkg05-08-verify-offline.json`: 네트워크를 끈 상태에서 휠 87개 설치, npm 오프라인 빌드, 실행 |
 | PKG-06 깨끗한 환경 실행 | PASS | `qa-evidence/pkg06-smoke-clean-container.json`: Python·Node·gcc 없는 ubuntu:24.04 |
-| PKG-07 헤드리스 실행 | PASS | `qa-evidence/pkg07-smoke-headless-linux.json` |
+| PKG-07 헤드리스 실행 | PASS | `qa-evidence/pkg07-smoke-headless-linux.json` (번들 MCPilot 도구 호출 포함) |
 | PKG-08 외부 인터넷 의존성 | PASS | 네트워크 격리 상태 확인, 웹 번들에 외부 CDN·폰트·스크립트·fetch 없음 |
 | PKG-09 실제 Windows GUI | DEFERRED TO PO UAT → UAT-01 | 아래 |
 | PKG-10 사내 폐쇄망 설치 | DEFERRED TO PO UAT → UAT-13 | 아래 |
@@ -161,12 +165,13 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 |---|---|
 | 수정됨 | Live 첫 실행(run 49432927574)에서 키만 있으면 Provider가 잡히지 않아 400 오류. 참조 프로필에 키가 아닌 기본 주소·모델을 넣어 해결, rc.2로 올림 |
 | 제한 | 실제 화면 검증(QA-11 화면, PKG-09~11)은 PO UAT로 이관. 이 환경에서 브라우저 자동화 설치가 허용되지 않음 |
-| 제한 | MCPilot0001이 비공개 저장소라 MCP 상호운용 테스트는 로컬에서만 실행되고 CI에서는 건너뜀 |
+| 수정됨 (rc.3) | MCPilot0001 로더가 Windows에서 모든 모듈을 거부하고 서버가 종료됨(release-rc run 49498091244). Node.js가 Windows 파일에 0o666 권한 비트를 보고해 그룹·기타 쓰기 검사에 걸림. 반입본에 패치 MM-P01(Windows에서만 그 검사 생략, 경로 비교는 대소문자 무시)을 넣고 POSIX 동작은 그대로 둠. 회귀 테스트 추가 |
+| 해소 (rc.3) | MCPilot0001을 저장소에 넣어 MCP 상호운용 테스트와 MCPilot Live 시나리오가 CI에서 실행됨 |
+| 제한 | 번들 크기 증가: Node.js 22를 동봉해 Windows 포터블 zip 45→79 MB, Linux 헤드리스 tar.gz 69→114 MB |
 | 제한 | macOS 배포는 조건부 범위라 만들지 않음 |
 | 제한 | 이 개발 환경에서 Git 태그 푸시가 거부되어 RC 태그는 아직 없음. Draft Release는 커밋 기준으로 생성됨 |
-| 제한 | MCPilot0001을 쓰는 Live 시나리오(`test_live_03`)는 CI에서 비공개 저장소를 빌드할 수 없고 로컬에는 키가 없어 실행 못 함. MCP 상호운용 자체는 로컬에서 PASS, Live 확인은 UAT-06 |
 | Low | 실행 중에 설정 화면에서 모델이나 주소를 지우면 재시작 전까지 프로필 기본값이 돌아오지 않음. 재시작하면 기본값 적용 |
-| 정리 | 수정 전 번들인 Draft `v1.0.0-rc.1`이 Releases에 남아 있음. 쓰지 않으며, PO가 지워도 됨 |
+| 정리 | 이전 Draft `v1.0.0-rc.1`, `v1.0.0-rc.2`가 Releases에 남아 있음. 쓰지 않으며, PO가 지워도 됨 |
 | Low | 업스트림 B0.3 S01 검사는 저장소 밖 데이터가 필요해 원본과 포팅 엔진 모두 실행 불가 |
 
 ## 8. PO UAT 체크리스트
@@ -180,11 +185,11 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 | UAT-03 | Provider 설정 | 설정에서 키만 입력 후 질문(주소·모델은 프로필 기본값), 이어서 사내 Base URL·모델로 바꿔 질문 | 두 경우 모두 답변 수신, 키가 화면에 평문으로 안 보임 |
 | UAT-04 | 대화·스트리밍 | 일반 질문 두 개 | 글자가 이어서 표시, 두 번째 질문이 첫 문맥을 기억 |
 | UAT-05 | 다단계 업무 | "1234*5678을 계산하고 결과 문장의 단어 수를 세 줘" | 도구 두 개 호출 후 맞는 답 |
-| UAT-06 | MCPilot0001 연동 | `MCPILOT_HOME` 지정 후 reference-mcp 프로필로 "What is 18% of 1250?" | MCP 도구 호출, 225 |
+| UAT-06 | MCPilot0001 연동 | 번들만으로(`MCPILOT_HOME`·Node.js 설치 없이) reference-mcp 프로필로 "What is 18% of 1250?" | MCP 도구 호출, 225 |
 | UAT-07 | 첨부·산출물 | 문서 첨부 요약, 파일 생성 요청 후 승인·다운로드 | 요약 정확, 파일 내려받기 |
 | UAT-08 | 기록·세션 복원 | 대화 후 앱 재시작, 기록에서 열기 | 이전 대화 그대로 |
 | UAT-09 | 중지·오류 복구 | 긴 작업 중 중지, Provider 주소를 틀리게 바꿔 질문 후 되돌리기 | 즉시 중지, 오류 표시 후 정상 복귀 |
-| UAT-10 | 프로필 변경 | 설정에서 reference-mcp로 전환, 프로필 내보내기·가져오기 | 제목·로고·언어·도구가 바뀜 |
+| UAT-10 | 프로필 변경 | 설정에서 reference-mcp로 전환(데스크톱은 앱을 종료했다가 다시 실행), 프로필 내보내기·가져오기 | 오류 없이 제목·로고·언어·도구가 바뀜 |
 | UAT-11 | 권한 | reference-mcp에서 설정 변경 시도, 파일 쓰기 요청 | 설정 잠금, 허용 안 된 도구 차단 |
 | UAT-12 | Compact UI 사용성 | 데스크톱·모바일 폭에서 30분 사용 | 불필요한 정보 없이 읽기 쉬움(주관 평가) |
 | UAT-13 | 폐쇄망 설치·내부 Provider | 6장 PKG-10 절차 | 6장 예상 결과 |
@@ -198,22 +203,23 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 4. 재실행: run 49433515428, 49433865460, 49434347445 모두 Live 2건 PASS, 다단계 3/3. 최종 후보 코드 기준 증거는 run 49434347445 (`qa-evidence/qa03-live-ci.json`).
 5. 교정이 생겨 WO §10.1에 따라 RC 번호를 1.0.0-rc.2로 올리고, release-rc 워크플로를 `live_status`에 PASS와 증거 위치를 넣어 다시 실행해 Draft `v1.0.0-rc.2`를 만들었습니다.
 6. 사내 엔드포인트를 쓰려면 변수 `NVIDIA_BASE_URL`, `NVIDIA_MODEL`을 등록하거나 설정 화면에서 바꾸면 됩니다.
+7. rc.3: MCPilot0001이 저장소에 들어와 `test_live_03`(MCPilot 도구 Live 호출)도 CI에서 돕니다. run 49497723017(beta `8fc73b2`), run 49500668490(beta `efc3489`) 모두 Live 3건 PASS. 최종 증거는 run 49500668490.
 
 ## 10. Final Closure
 
 1. **선정 업스트림과 근거:** CHAI(QBPilot0001). 단일 프로세스 독립 기동, 공식 MCP 클라이언트, Windows 데스크톱 래퍼, 외부 게이트웨이 비의존으로 Hard Filter 통과. HDAI는 3개 항목 탈락. 가중 96 대 50 (`ARCHITECTURE_AND_UPSTREAM.md` 1장).
-2. **원본 버전:** `HyangDan2/QBPilot0001` branch `wo-chai-b03-uat-hf02`, commit `3b0f9347131b2cc2a5ccae7eeec48a43d59de036`, `v0.3.0-rc.3`.
+2. **원본 버전:** `HyangDan2/QBPilot0001` branch `wo-chai-b03-uat-hf02`, commit `3b0f9347131b2cc2a5ccae7eeec48a43d59de036`, `v0.3.0-rc.3`. MCP 서버는 `HyangDan2/MCPilot0001` branch `beta`, commit `9ba90647319e67d7449a2e151d1a296af944173a`(MIT). 두 저장소 모두 비공개이며, 같은 소유자 내부 재사용으로 공개 저장소인 이 제품에 소스를 반입했습니다.
 3. **재사용과 신규 범위:** 재사용은 `chai_host` 엔진 호스트, Deep Agents·LangGraph·MCP 어댑터(고정 버전), CHAI 웹 어댑터, Tauri 셸. 신규는 계약 패키지, 프로필 관리자, 백엔드 어댑터(게이트웨이·CLI), Compact UI 화면, 패키징·검증 스크립트. 신규 Agent Loop 0.
 4. **계보 감사:** PASS (5장).
 5. **Architecture Contract:** AC-01~08 준수, 위반 없음.
 6. **Gate 결과:** 00 PASS, 01 PASS, 02 PASS(Live 포함), 03 PASS, 04 PASS(PKG-09~11 Deferred), 05 PASS.
-7. **실행한 테스트:** 로컬 pytest 73 passed / 3 skipped(Live), CI pytest 70 passed / 6 skipped(Live 2건 PASS 포함), 업스트림 검사 30/31(원본과 동일), release-rc 성공 (2장).
-8. **MCPilot0001 상호운용:** stdio와 Streamable HTTP에서 발견·호출·목록 갱신 PASS (로컬, mock이 호출 유도). MCPilot을 쓰는 Live 시나리오는 UAT-06에서 확인.
-9. **단독 자원 측정:** 시작 0.94초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.27초(mock), 성공 10/10. Live 다단계 작업은 약 3초, 회당 약 11,200 토큰 (4장).
+7. **실행한 테스트:** 로컬 pytest 77 passed / 3 skipped(Live), CI pytest 80 passed / 0 skipped(Live 3건 PASS 포함), 업스트림 검사 30/31(원본과 동일), release-rc 성공 (2장).
+8. **MCPilot0001 상호운용:** stdio와 Streamable HTTP에서 발견·호출·목록 갱신 PASS, 번들 런타임으로 Live 모델 도구 호출 PASS(CI), Windows·Linux 번들 스모크에서 Node.js 없이 도구 호출 PASS. 실제 PC 확인은 UAT-06 재시험.
+9. **단독 자원 측정:** 시작 0.99초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.28초(mock), 성공 10/10. Live 다단계 작업은 약 3초, 회당 약 11,200 토큰 (4장).
 10. **업스트림 비교:** 같은 조건 환경이 없어 생략(선택 항목).
 11. **독립·오프라인 배포:** PKG-01~08 PASS (6장).
-12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.2` (prerelease, 공개 전환하지 않음). `RELEASE_MANIFEST.json` 상태는 READY FOR PO UAT, 정식 승격은 PO UAT 승인 후에만 가능하다고 적혀 있습니다. Draft 안의 보고서 사본은 이 rc.2 빌드 직전 판이라 2장·4장의 실행 번호와 수치가 직전 실행 기준이고, 저장소의 이 문서가 최신입니다. 이 개발 환경에서는 태그 푸시가 거부되어, Draft는 beta 커밋을 대상으로 release-rc 워크플로가 만들었습니다. Git 태그 `v1.0.0-rc.2`는 PO가 Draft를 게시할 때 그 커밋에 생성됩니다. 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
-13. **잔여 결함·미검증:** Critical·High·Medium 0, Low 1. 미검증은 실화면 항목(Deferred)과 MCPilot Live 시나리오(UAT-06) (7장).
+12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.3` (prerelease, 공개 전환하지 않음, build commit `efc3489`). `RELEASE_MANIFEST.json` 상태는 READY FOR PO UAT, 정식 승격은 PO UAT 승인 후에만 가능하다고 적혀 있습니다. Draft 안의 보고서 사본은 rc.3 빌드 직전 판이라 rc.3 결과가 빠져 있고, 저장소의 이 문서가 최신입니다. 이 개발 환경에서는 태그 푸시가 거부되어, Draft는 beta 커밋을 대상으로 release-rc 워크플로가 만들었습니다. Git 태그 `v1.0.0-rc.3`는 PO가 Draft를 게시할 때 그 커밋에 생성됩니다. 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
+13. **잔여 결함·미검증:** 엔지니어링 QA 기준 Critical·High·Medium 0, Low 1. PO UAT 1차 결함 3건은 rc.3에서 수정, PO 재시험 필요. 미검증은 실화면 항목(Deferred)과 UAT-06, 07, 10 재시험, UAT-12 화면 재설계(PO 승인 대기) (7장, 11장).
 14. **Physical UAT Deferred:** PKG-09→UAT-01, PKG-10→UAT-13, PKG-11→UAT-14 (6장).
 15. **PO UAT 절차:** 8장. Live 검증 기록은 9장.
 16. **후속 제품 파생:** 엔진은 그대로 두고 프로필 폴더(설정, 시스템 프롬프트, 로고, MCP 프리셋, 도구 허용 목록)만 새로 만들어 검증 후 배포합니다. 절차는 `USER_AND_CUSTOMIZATION_GUIDE.md` 6장.
@@ -263,7 +269,9 @@ PASS 항목은 PO가 통과 기준 목록을 보고 "나머지는 OK"라고 한 
 
 참고: 첨부 형식은 원래부터 이미지(png, jpeg, webp, gif)와 텍스트(txt, md, csv, json)만 받습니다. PDF·Word는 업스트림과 같은 정책으로 거부합니다.
 
-### 11.2a UAT-06 재시험 준비
+### 11.2a UAT-06 재시험 준비 (rc.2 기준)
+
+rc.3부터는 MCPilot0001과 Node.js가 번들에 들어 있어 아래 준비가 필요 없습니다. 재시험 절차는 11.6입니다. 아래는 rc.2 기록입니다.
 
 PO 확인 결과 2차 진행 때는 MCPilot0001이 없는 폴더를 썼습니다(아래 3번). 재시험 전에 아래를 순서대로 맞춥니다.
 
@@ -285,7 +293,7 @@ PO 확인 결과 2차 진행 때는 MCPilot0001이 없는 폴더를 썼습니다
 
 ### 11.4 남은 UAT
 
-2차 진행(2026-12-15)으로 UAT-02, 03, 04, 05, 08, 09, 11, 13, 14는 PASS 보고를 받았습니다. 남은 확인은 UAT-06 재시험(MCPilot0001 빌드 폴더 준비 후), UAT-01의 종료 후 프로세스 잔존, UAT-07의 general 프로필 재확인, 그리고 rc.3 후 UAT-06, 07, 10, 12 재확인입니다.
+2차 진행(2026-12-15)으로 UAT-02, 03, 04, 05, 08, 09, 11, 13, 14는 PASS 보고를 받았습니다. 남은 확인은 rc.3 번들로 하는 UAT-06, 07, 10 재시험, UAT-01의 종료 후 프로세스 잔존, UAT-12 화면 재설계 결정입니다(11.6).
 
 ### 11.5 rc.3 제안 범위
 
@@ -297,3 +305,24 @@ PO 확인 결과 2차 진행 때는 MCPilot0001이 없는 폴더를 썼습니다
 6. 위 수정 뒤 CI·Live 테스트·release-rc를 다시 돌려 Draft `v1.0.0-rc.3` 생성, UAT-06, 07, 10, 12는 PO가 다시 확인.
 
 rc.3를 언제 만들지는 PO 결정 사항입니다.
+
+### 11.6 rc.3 반영 결과 (2026-12-15)
+
+PO 지시("업스트림으로 땡겨서 스탠드얼론으로 되게 빌드, MicroAgent 실행하면 되게")에 따라 만든 Draft `v1.0.0-rc.3`(beta `efc3489`)입니다. 화면 재설계(4번)는 PO 승인 전이라 넣지 않았습니다.
+
+| No | 내용 | rc.3 변경 | 확인 |
+|---|---|---|---|
+| 1 | 데스크톱 프로필 전환 IPC 오류 | 재시작 명령을 부르지 않고 "앱을 종료했다가 다시 실행하면 적용됩니다"로 안내. 셸 보안 경계는 그대로 | 웹 타입검사·빌드, CI. 실화면은 UAT-10 재시험 |
+| 2 | MCP 서버 skipped (`MCPILOT_HOME` 없음) | MCPilot0001 `9ba9064` 소스를 `packages/mcpilot`에 반입하고 배포 때 단일 파일로 빌드해 번들 `runtime/mcpilot`에 넣음. Node.js 22.24.0(해시 고정)도 `runtime/node`에 동봉. reference-mcp는 이 둘을 기본값으로 씀. `MCPILOT_HOME`은 환경변수·설정·exe 옆 `.env` 순으로 덮어쓸 수 있음 | Windows·Linux 번들 스모크에서 `MCPILOT_HOME`과 PATH의 Node.js를 지운 채 도구 호출 225, CI Live MCPilot PASS |
+| 3 | reference-mcp 텍스트 첨부 못 읽음 | 첨부가 켜진 프로필은 `read_file`(읽기 전용)만 허용, 쓰기·삭제는 계속 차단 | 단위 테스트, CI |
+| 추가 | Windows 번들에서 MCPilot 서버 종료 | 반입본 로더 패치 MM-P01(7장) | release-rc run 49500974730 Windows 스모크 PASS |
+
+계보: MCPilot0001도 CHAI(QBPilot0001)와 같은 방식으로 원본 해시와 패치를 `upstream/manifest.json`, `upstream/patches/mcpilot.patch`에 기록했습니다(44개 파일 중 1개 패치). 업스트림 저장소 자체는 읽기만 했습니다. MCPilot0001은 비공개 저장소지만 MIT 라이선스이고, 반입본은 이 공개 저장소와 공개 Draft 자산에 들어갑니다. 번들한 npm 패키지 78개와 Node.js 라이선스는 `DEPENDENCY_LICENSE_INVENTORY.json`과 번들의 `THIRD_PARTY_NOTICES.txt`에 있습니다(강한 copyleft 0).
+
+**PO 재시험 요청 (rc.3 Windows 포터블 zip):**
+
+1. UAT-06: 새 폴더에 압축을 풀고 `MCPILOT_HOME` 사용자 환경변수가 있으면 지운 뒤 실행, reference-mcp 프로필로 "What is 18% of 1250?". MCP 도구 호출과 225가 나오면 PASS.
+2. UAT-10: 설정에서 reference-mcp 선택 시 오류 없이 재실행 안내가 나오고, 앱을 종료했다가 다시 실행하면 제목·도구가 바뀌면 PASS.
+3. UAT-07: reference-mcp와 general에서 txt 또는 md 첨부 요약.
+4. UAT-01 남은 확인: 앱 종료 후 작업 관리자에 `micro-agent.exe`와 `node.exe`가 남지 않는지.
+5. UAT-12: HDAI 참고 화면 재설계를 진행할지 PO 결정. 결정 전까지 FAIL 유지.
