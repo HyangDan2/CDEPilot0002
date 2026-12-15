@@ -28,7 +28,7 @@ from langgraph.errors import GraphBubbleUp
 from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, ProviderProfile, Settings, SKILLS_NAMESPACE, SKILLS_ROUTE,
                      WORKSPACE_MEMORY_ROUTE, WORKSPACE_ROUTE, memory_namespaces, workspace_memory_namespace,
                      workspace_memory_sources)
-from .mcp import gate_names, load_mcp_tools_status, merge_tools, tools_of_server
+from .mcp import gate_names, load_mcp_tools_status, merge_tools, probe_servers, tools_of_server  # [MA-P06]
 from .mcp_scope import McpOverrideStore, approval_servers, policy_of, resolve, schema_hash, scoped_view
 from .micro_policy import allowlisted  # [MA-P04]
 from .model import build_chat_model
@@ -123,6 +123,11 @@ class HostRuntime:
         self.mcp_conflicts: list[dict] = []
         self.mcp_effective: dict[str, dict] = {}
         self.mcp_tool_servers: dict[str, str] = {}
+        # [CDEPilot0002 patch MA-P06] management catalogue from a chat-independent probe (no LLM, no key).
+        # It never feeds the agent: the agent catalogue is still only what _assemble binds (mcp_status/tool_names).
+        self.mcp_probe: dict[str, dict] = {}
+        self.mcp_probe_meta: dict = {"state": "not_probed", "checked_at": None, "registry_sig": None}
+        self._probe_lock = asyncio.Lock()
         self.tool_names: list[str] = [t.name for t in TOOLS] + ["recall"]
         self.native_tool_names: list[str] = [t.name for t in TOOLS] + ["recall"]
         self.sessions = SessionStore(settings.data_dir / "sessions.sqlite3")
@@ -166,6 +171,38 @@ class HostRuntime:
             await self._conn.close()
             self._conn = None
         self._saver = None
+
+    def mcp_registry_sig(self) -> str:
+        import hashlib
+        import json
+
+        raw = json.dumps(self.settings.mcp_servers or {}, sort_keys=True, default=str)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+    async def probe_mcp(self, workspace_id: str | None = None, thread_id: str | None = None) -> dict:
+        """[MA-P06] initialize + tools/list for every effective server, through the official adapter.
+
+        Single-flight: a probe already running is awaited instead of starting a second set of MCP processes.
+        Each server's process exits when its probe session closes (no long-lived child is kept).
+        """
+        import datetime
+
+        async with self._probe_lock:
+            plan = await self.mcp_plan(workspace_id, thread_id)
+            self.mcp_probe_meta = {**self.mcp_probe_meta, "state": "probing"}
+            results = await probe_servers(plan["effective"], tool_name_prefix=self.settings.mcp_tool_prefix)
+            allow = self.settings.tool_allowlist
+            for info in results.values():
+                info["agent_allowed"] = {t: (allow is None or allowlisted(t, allow)) for t in info["tools"]}
+            states = [bool(i["connected"]) for i in results.values()]
+            state = ("empty" if not states else "ok" if all(states) else "failed" if not any(states) else "partial")
+            self.mcp_probe = results
+            self.mcp_probe_meta = {"state": state, "registry_sig": self.mcp_registry_sig(),
+                                   "checked_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+                                   "scope": {"workspace_id": workspace_id, "thread_id": thread_id}}
+            log.info("mcp probe: state=%s servers=%s", state,
+                     {n: (i["connected"], len(i["tools"])) for n, i in results.items()})
+            return {"meta": self.mcp_probe_meta, "servers": results}
 
     def invalidate_agents(self) -> None:
         """제품 설정(P4-03)을 저장한 뒤 캐시된 그래프만 버린다.

@@ -136,3 +136,84 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
         return [t.name for t in tools]
     prefix = f"{server}_"
     return [t.name for t in tools if t.name.startswith(prefix)]
+
+
+# [CDEPilot0002 patch MA-P06] Chat-independent MCP probe (WO-MA-R10-UAT-HF01 FIX-03).
+# Same official adapter (MultiServerMCPClient.session = the session get_tools uses), no new protocol client.
+# Runs initialize + paginated tools/list without any LLM or provider key, and keeps what the agent loader drops:
+# server info, protocol version, the tools.listChanged capability and each tool's input AND output schema.
+# The result is the *management* catalogue; the agent catalogue stays what _assemble actually bound.
+async def probe_one(name: str, cfg: dict, tool_name_prefix: bool = True) -> dict:
+    import time
+
+    started = time.monotonic()
+    base = {"connected": False, "error": None, "server_info": None, "protocol_version": None,
+            "list_changed": None, "tools": [], "schemas": {}, "output_schemas": {}, "descriptions": {}}
+    try:
+        from langchain_mcp_adapters.client import MultiServerMCPClient
+    except ImportError:
+        return {**base, "error": "langchain-mcp-adapters 미설치", "duration_ms": 0}
+
+    missing = _missing_stdio_paths(cfg)
+    if missing:  # say which file is missing instead of a bare "connection closed" from a dead child
+        return {**base, "error": f"FileNotFoundError: {missing}", "duration_ms": 0}
+
+    async def _run() -> dict:
+        client = MultiServerMCPClient({name: client_config(cfg)}, tool_name_prefix=tool_name_prefix)
+        async with client.session(name, auto_initialize=False) as session:
+            init = await session.initialize()
+            listed, cursor = [], None
+            while True:
+                page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
+                listed.extend(page.tools)
+                cursor = getattr(page, "nextCursor", None)
+                if not cursor:
+                    break
+        caps = getattr(init, "capabilities", None)
+        tools_cap = getattr(caps, "tools", None)
+        out = {**base, "connected": True,
+               "server_info": {"name": init.serverInfo.name, "version": init.serverInfo.version},
+               "protocol_version": str(init.protocolVersion),
+               "list_changed": bool(getattr(tools_cap, "listChanged", False)) if tools_cap else False}
+        for tool in listed:
+            lc_name = f"{name}_{tool.name}" if tool_name_prefix else tool.name
+            out["tools"].append(lc_name)
+            out["schemas"][lc_name] = tool.inputSchema
+            out["output_schemas"][lc_name] = getattr(tool, "outputSchema", None)
+            out["descriptions"][lc_name] = (tool.description or "")[:300]
+        return out
+
+    try:
+        result = await asyncio.wait_for(_run(), timeout=LOAD_TIMEOUT_S)
+    except Exception as exc:  # noqa: BLE001 - 외부 프로세스 장애는 상태로 보고한다(숨기지 않는다)
+        detail = exc
+        while isinstance(detail, BaseExceptionGroup) and detail.exceptions:  # anyio task groups nest the cause
+            detail = detail.exceptions[0]
+        log.warning("MCP probe failed: %s: %s: %s", name, type(detail).__name__, str(detail)[:200])
+        result = {**base, "error": f"{type(detail).__name__}: {str(detail)[:300]}"}
+    result["duration_ms"] = round((time.monotonic() - started) * 1000)
+    return result
+
+
+def _missing_stdio_paths(cfg: dict) -> str | None:
+    import os
+    import shutil
+
+    if cfg.get("transport", "stdio") != "stdio":
+        return None
+    command = str(cfg.get("command") or "")
+    if command and not (os.path.isfile(command) or shutil.which(command)):
+        return f"command not found: {command}"
+    for arg in cfg.get("args") or []:
+        text = str(arg)
+        if os.path.isabs(text) and text.lower().endswith((".js", ".mjs", ".cjs", ".py")) and not os.path.isfile(text):
+            return f"entry not found: {text}"
+    return None
+
+
+async def probe_servers(servers: dict[str, Any], *, tool_name_prefix: bool = True) -> dict[str, dict]:
+    if not servers:
+        return {}
+    names = sorted(servers)
+    results = await asyncio.gather(*(probe_one(n, servers[n], tool_name_prefix) for n in names))
+    return dict(zip(names, results, strict=True))

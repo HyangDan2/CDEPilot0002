@@ -85,6 +85,65 @@ def test_mcpilot_stdio_interop(tmp_path, mock_llm):
         stop(b)
 
 
+def _wait_probe(c, timeout=40.0) -> dict:
+    import time
+
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        probe = c.get("/v1/mcp").json()["probe"]
+        if probe["state"] not in ("not_probed", "probing"):
+            return probe
+        time.sleep(0.3)
+    raise AssertionError(f"MCP probe did not finish: {probe}")
+
+
+@pytest.mark.mcpilot
+@pytest.mark.skipif(not (MCPILOT and Path(MCPILOT, "apps/server/dist/main.js").is_file()),
+                    reason="MCPILOT_HOME with a built MCPilot0001 is required")
+def test_mcp_probe_before_first_chat_without_provider_key(tmp_path, mock_llm):
+    """HF-03/HF-07 (FIX-03): status and the real catalogue exist before any chat, with no provider key."""
+    b = start_real(tmp_path, mock_llm, "reference-mcp", {"MCPILOT_HOME": MCPILOT, "NVIDIA_API_KEY": ""})
+    try:
+        with b.client() as c:
+            probe = _wait_probe(c)
+            srv = probe["servers"]["mcpilot"]
+            assert probe["state"] == "ok" and srv["connected"] and srv["error"] is None, probe
+            assert srv["server_info"]["name"] == "MCPilot0001" and srv["protocol_version"], srv
+            assert "mcpilot_calculator_percentage" in srv["tools"], srv["tools"]
+            assert srv["schemas"]["mcpilot_calculator_percentage"]["type"] == "object"
+            assert "amount" in srv["output_schemas"]["mcpilot_calculator_percentage"]["properties"]
+            assert all(srv["agent_allowed"].values())  # profile allowlist mcpilot_* covers the catalogue
+            view = c.get("/v1/mcp").json()
+            assert view["tools"] == [] and view["status"] == {}  # agent catalogue: not assembled, no chat yet
+            again = c.post("/v1/mcp/refresh").json()
+            assert again["refreshed"] and again["probe"]["meta"]["state"] == "ok", again
+            assert c.post("/v1/mcp/refresh", params={"probe": "false"}).json().get("probe") is None
+    finally:
+        stop(b)
+    left = subprocess.run(["pgrep", "-f", f"{MCPILOT}/apps/server/dist/main.js"], capture_output=True, text=True)
+    assert left.stdout.strip() == "", f"probe left MCP children: {left.stdout}"
+
+
+def test_mcp_probe_reports_missing_server_entry(tmp_path, mock_llm):
+    """A broken server is reported per server with the missing path; nothing is hidden or guessed."""
+    prof = tmp_path / "broken-mcp"
+    prof.mkdir()
+    missing = tmp_path / "없는 폴더" / "main.js"
+    (prof / "profile.yaml").write_text(
+        "schema: micro-agent-profile/v1\nid: broken-mcp\nname: Broken MCP\nmodules: {mcp: true, artifacts: false}\n"
+        f"tools: {{allow: ['bad_*']}}\nmcp: {{servers: {{bad: {{transport: stdio, command: '{sys.executable}', "
+        f"args: ['{missing}']}}}}}}\n".replace(".js'", ".py'"), encoding="utf-8")
+    b = start_real(tmp_path / "be", mock_llm, str(prof), {"NVIDIA_API_KEY": ""})
+    try:
+        with b.client() as c:
+            probe = _wait_probe(c)
+            srv = probe["servers"]["bad"]
+            assert probe["state"] == "failed" and not srv["connected"], probe
+            assert "entry not found" in srv["error"] and "없는 폴더" in srv["error"], srv
+    finally:
+        stop(b)
+
+
 @pytest.mark.mcpilot
 @pytest.mark.skipif(not (MCPILOT and Path(MCPILOT, "apps/server/dist/main.js").is_file()),
                     reason="MCPILOT_HOME with a built MCPilot0001 is required")
@@ -107,6 +166,9 @@ def test_mcpilot_streamable_http_interop(tmp_path, mock_llm):
         b = start_real(tmp_path / "be", mock_llm, str(prof), {"MCPI_URL": f"http://127.0.0.1:{port}/mcp"})
         try:
             with b.client() as c:
+                probe = c.post("/v1/mcp/probe").json()["probe"]  # HF-08: Streamable HTTP probe, no chat needed
+                assert probe["servers"]["mcpi"]["connected"], probe
+                assert "mcpi_calculator_add" in probe["servers"]["mcpi"]["tools"], probe
                 ev = sse_events(c, "/v1/runs", {"message": 'CALL mcpi_calculator_add {"a": 2, "b": 40}'})
                 res = [e for e in ev if e["type"] == "tool.result"]
                 assert res and res[0]["status"] == "success" and "42" in res[0]["content_head"], (res, c.get("/v1/mcp").json())
