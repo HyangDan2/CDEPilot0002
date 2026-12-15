@@ -360,9 +360,9 @@
       "source_commit_sha": "9ba90647319e67d7449a2e151d1a296af944173a",
       "source_version": "0.1.0-alpha (WO-MCP-02-CLOSE freeze)",
       "license": "MIT (packages/mcpilot/LICENSE); bundled npm dependencies listed in runtime THIRD_PARTY_NOTICES.txt",
-      "import_method": "vendored source (unmodified subset: stdio/HTTP server, its packages, calculator and text-utility modules), built at release time by packages/mcpilot-build/build.mjs",
+      "import_method": "vendored source (stdio/HTTP server, its packages, calculator and text-utility modules; pristine copy in upstream/pristine/mcpilot, one Windows patch MM-P01), built at release time by packages/mcpilot-build/build.mjs",
       "upstream_path": ".",
-      "pristine_path": "packages/mcpilot",
+      "pristine_path": "upstream/pristine/mcpilot",
       "local_path": "packages/mcpilot",
       "patch_file": "upstream/patches/mcpilot.patch",
       "source_file_mapping": {
@@ -549,8 +549,10 @@
         "packages/platform/src/loader.ts": {
           "upstream_path": "packages/platform/src/loader.ts",
           "upstream_blob_sha": "b1a4f780dda4493616be1a7ab3310332c69ff71b",
-          "status": "unmodified",
-          "patches": []
+          "status": "patched",
+          "patches": [
+            "MM-P01"
+          ]
         },
         "packages/platform/src/manager.ts": {
           "upstream_path": "packages/platform/src/manager.ts",
@@ -728,6 +730,12 @@
       "module": "desktop-shell/tauri + desktop-package",
       "file": "Cargo.toml, Cargo.lock, package.json, package-lock.json",
       "purpose": "crate/package name and version only (dependency set unchanged)"
+    },
+    {
+      "id": "MM-P01",
+      "module": "mcp-server/mcpilot",
+      "file": "packages/platform/src/loader.ts",
+      "purpose": "Windows: skip the POSIX group/other-write mode check (Node reports 0o666/0o777 there, so every module artifact was rejected and the server exited) and compare realpaths case-insensitively; symlink, file-type, hard-link and realpath checks unchanged"
     }
   ],
   "adapter_inventory": [

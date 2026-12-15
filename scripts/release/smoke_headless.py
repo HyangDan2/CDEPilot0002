@@ -50,7 +50,10 @@ def main(bundle: str, out: str) -> int:
         checks["bundled_mcpilot_tool_call"] = {
             "pass": r.returncode == 0 and any(e.get("status") == "success" and "225" in e.get("content_head", "")
                                               for e in results),
-            "detail": (json.dumps(results[-1]) if results else (r.stdout + r.stderr)[-400:])}
+            # On failure keep the stderr tail too: it carries the MCP load warning with the server's own error.
+            "detail": (json.dumps(results[-1]) if results else r.stdout[-400:])
+            + ("" if r.returncode == 0 and results and results[-1].get("status") == "success"
+               else " | stderr: " + r.stderr.strip()[-600:])}
         r = subprocess.run([str(exe), "info"], env=env, capture_output=True, text=True, timeout=60)
         checks["info"] = {"pass": r.returncode == 0 and "CHAI" in r.stdout, "detail": r.stdout[:200]}
     finally:
