@@ -7,24 +7,24 @@
     "python": "3.13.18"
   },
   "results": {
-    "startup_s": 0.887,
-    "idle_rss_mb": 108.9,
-    "active_peak_rss_mb": 141.9,
+    "startup_s": 0.938,
+    "idle_rss_mb": 109.1,
+    "active_peak_rss_mb": 142.1,
     "task": "CALL calc {\"expression\": \"6*7\"}",
     "runs": 10,
     "success_rate": "10/10",
     "latency_s": {
       "median": 0.265,
-      "p90": 0.268,
-      "max": 0.533
+      "p90": 0.32,
+      "max": 0.551
     },
-    "bundle_dir_mb": 151.2,
+    "bundle_dir_mb": 151.3,
     "assets_mb": {
-      "MicroAgent-1.0.0-rc.1-linux-x64-headless.tar.gz": 69.0,
-      "MicroAgent-1.0.0-rc.1-web.zip": 0.3,
-      "MicroAgent-1.0.0-rc.1-offline.zip": 96.7
+      "MicroAgent-1.0.0-rc.2-linux-x64-headless.tar.gz": 69.1,
+      "MicroAgent-1.0.0-rc.2-web.zip": 0.3,
+      "MicroAgent-1.0.0-rc.2-offline.zip": 96.8
     }
   },
   "passed": true,
-  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset qa16-benchmark-linux.json"
 }

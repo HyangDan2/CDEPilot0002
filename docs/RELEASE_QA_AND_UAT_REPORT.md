@@ -37,7 +37,7 @@ Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번
 | 웹 `tsc --noEmit`, `npm run build` | PASS | |
 | 업스트림 자체 검사 (QA-01) | 30/31, 원본과 동일 | 3장 QA-01 |
 | CI `ci.yml` (Linux) run 49434347445 | success | 계보 검증 + pytest(Live 포함) + 웹 빌드 |
-| `release-rc.yml` run 49360466285 | Windows success, Linux success | PKG 증거, QA-16 |
+| `release-rc.yml` run 49435173266 (beta `470363a`, rc.2) | Windows, Linux, Draft 모두 success | PKG 증거, QA-16, 자산 해시 확인 |
 
 ### 2.1 E2E 시나리오
 
@@ -89,18 +89,18 @@ Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번
 
 ## 4. 자원 측정 (QA-16)
 
-환경: GitHub `ubuntu-latest` 러너(Linux x86_64, 4 vCPU), frozen 헤드리스 번들, 결정적 mock Provider. 작업: `CALL calc {"expression": "6*7"}` 10회(도구 호출 1회 + 최종 답). 증거: `qa-evidence/qa16-benchmark-linux.json`.
+환경: GitHub `ubuntu-latest` 러너(Linux x86_64, 4 vCPU), frozen 헤드리스 번들, 결정적 mock Provider. 작업: `CALL calc {"expression": "6*7"}` 10회(도구 호출 1회 + 최종 답). 증거: `qa-evidence/qa16-benchmark-linux.json` (release-rc run 49435173266, rc.2 번들).
 
 | 지표 | 값 |
 |---|---|
-| 시작 시간(`/healthz` 응답까지) | 0.89초 |
-| 대기 메모리(RSS) | 108.9 MB |
-| 실행 중 최대 메모리(RSS) | 141.9 MB |
-| 작업 지연(중앙값 / p90 / 최대) | 0.265 / 0.268 / 0.533초 |
+| 시작 시간(`/healthz` 응답까지) | 0.94초 |
+| 대기 메모리(RSS) | 109.1 MB |
+| 실행 중 최대 메모리(RSS) | 142.1 MB |
+| 작업 지연(중앙값 / p90 / 최대) | 0.265 / 0.320 / 0.551초 |
 | 작업 성공률 | 10/10 |
-| 헤드리스 번들(풀린 크기 / tar.gz) | 151.2 MB / 69.0 MB |
-| Windows 포터블 zip / 헤드리스 zip | 45.3 MB / 42.5 MB |
-| 오프라인 번들 / 웹 번들 | 96.7 MB / 0.3 MB |
+| 헤드리스 번들(풀린 크기 / tar.gz) | 151.3 MB / 69.1 MB |
+| Windows 포터블 zip / 헤드리스 zip | 45.4 MB / 42.6 MB |
+| 오프라인 번들(Linux 휠만 / Windows 휠까지 넣은 Release 자산) / 웹 번들 | 96.8 MB / 126.8 MB / 0.3 MB |
 | LLM 호출 수 | 측정 안 함: 엔진이 호출 수를 보고하지 않고, 추정하지 않음 |
 | 토큰 (Live, Provider 보고값) | 아래 Live 표 |
 
@@ -207,10 +207,10 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 6. **Gate 결과:** 00 PASS, 01 PASS, 02 PASS(Live 포함), 03 PASS, 04 PASS(PKG-09~11 Deferred), 05 PASS.
 7. **실행한 테스트:** 로컬 pytest 73 passed / 3 skipped(Live), CI pytest 70 passed / 6 skipped(Live 2건 PASS 포함), 업스트림 검사 30/31(원본과 동일), release-rc 성공 (2장).
 8. **MCPilot0001 상호운용:** stdio와 Streamable HTTP에서 발견·호출·목록 갱신 PASS (로컬, mock이 호출 유도). MCPilot을 쓰는 Live 시나리오는 UAT-06에서 확인.
-9. **단독 자원 측정:** 시작 0.89초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.27초(mock), 성공 10/10. Live 다단계 작업은 약 3초, 회당 약 11,200 토큰 (4장).
+9. **단독 자원 측정:** 시작 0.94초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.27초(mock), 성공 10/10. Live 다단계 작업은 약 3초, 회당 약 11,200 토큰 (4장).
 10. **업스트림 비교:** 같은 조건 환경이 없어 생략(선택 항목).
 11. **독립·오프라인 배포:** PKG-01~08 PASS (6장).
-12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.2` (prerelease, 공개 전환하지 않음). 이 개발 환경에서는 태그 푸시가 거부되어, Draft는 beta 커밋을 대상으로 release-rc 워크플로가 만들었습니다. Git 태그 `v1.0.0-rc.2`는 PO가 Draft를 게시할 때 그 커밋에 생성됩니다. 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
+12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.2` (prerelease, 공개 전환하지 않음). `RELEASE_MANIFEST.json` 상태는 READY FOR PO UAT, 정식 승격은 PO UAT 승인 후에만 가능하다고 적혀 있습니다. Draft 안의 보고서 사본은 이 rc.2 빌드 직전 판이라 2장·4장의 실행 번호와 수치가 직전 실행 기준이고, 저장소의 이 문서가 최신입니다. 이 개발 환경에서는 태그 푸시가 거부되어, Draft는 beta 커밋을 대상으로 release-rc 워크플로가 만들었습니다. Git 태그 `v1.0.0-rc.2`는 PO가 Draft를 게시할 때 그 커밋에 생성됩니다. 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
 13. **잔여 결함·미검증:** Critical·High·Medium 0, Low 1. 미검증은 실화면 항목(Deferred)과 MCPilot Live 시나리오(UAT-06) (7장).
 14. **Physical UAT Deferred:** PKG-09→UAT-01, PKG-10→UAT-13, PKG-11→UAT-14 (6장).
 15. **PO UAT 절차:** 8장. Live 검증 기록은 9장.

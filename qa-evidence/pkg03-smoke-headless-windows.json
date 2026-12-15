@@ -9,7 +9,7 @@
     },
     "stream_contract_run_end": {
       "pass": true,
-      "detail": "{\"type\": \"run.end\", \"run_id\": \"a553f0c1d177416f84555acb8d219c73\", \"thread_id\": \"700b7d8836564119af3e2e90c610d7b6\", \"status\": \"completed\", \"finish_reason\": \"stop\", \"truncated\": false, \"delta_count\": 1, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5, \"total_tokens\": 15}, \"elapsed_ms\": 232, \"approvals\": 0}"
+      "detail": "{\"type\": \"run.end\", \"run_id\": \"09a5fd65267c42a9b3f47836032dc198\", \"thread_id\": \"058668489c064a7ba3e54d981e0f6d6c\", \"status\": \"completed\", \"finish_reason\": \"stop\", \"truncated\": false, \"delta_count\": 1, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5, \"total_tokens\": 15}, \"elapsed_ms\": 340, \"approvals\": 0}"
     },
     "reference_profiles": {
       "pass": true,
@@ -17,9 +17,9 @@
     },
     "info": {
       "pass": true,
-      "detail": "{\n  \"product_version\": \"1.0.0-rc.1\",\n  \"contract_version\": \"1.1.0\",\n  \"engine\": {\n    \"name\": \"CHAI\",\n    \"source_repository\": \"HyangDan2/QBPilot0001\",\n    \"source_branch\": \"wo-chai-b03-uat-hf02\",\n   "
+      "detail": "{\n  \"product_version\": \"1.0.0-rc.2\",\n  \"contract_version\": \"1.1.0\",\n  \"engine\": {\n    \"name\": \"CHAI\",\n    \"source_repository\": \"HyangDan2/QBPilot0001\",\n    \"source_branch\": \"wo-chai-b03-uat-hf02\",\n   "
     }
   },
   "passed": true,
-  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset smoke-headless-windows.json"
 }
