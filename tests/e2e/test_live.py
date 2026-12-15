@@ -4,7 +4,8 @@ Runs only when NVIDIA_API_KEY is in the environment (an already approved provide
 a local env var). Never prints the key. Without a key every test here is SKIPPED, which the QA report
 records as BLOCKED: mock results are never counted as live.
 
-Optional env: NVIDIA_BASE_URL, NVIDIA_MODEL (an internal OpenAI-compatible endpoint works the same way),
+Optional env: NVIDIA_BASE_URL, NVIDIA_MODEL (default: the profile's provider.base_url/model; an internal
+OpenAI-compatible endpoint works the same way),
 LIVE_TRIALS (default 3), LIVE_EVIDENCE (path for a JSON evidence file).
 """
 from __future__ import annotations
@@ -23,7 +24,8 @@ from conftest import ROOT, base_env, free_port, sse_events, wait_http
 KEY = os.environ.get("NVIDIA_API_KEY", "").strip()
 MCPILOT = os.environ.get("MCPILOT_HOME", "")
 pytestmark = [pytest.mark.live, pytest.mark.skipif(not KEY, reason="BLOCKED: no live provider key (NVIDIA_API_KEY)")]
-EVIDENCE: dict = {"provider": "nvidia", "model": os.environ.get("NVIDIA_MODEL") or "(profile default)",
+_PROFILE_PROVIDER = __import__("yaml").safe_load((ROOT / "profiles" / "general" / "profile.yaml").read_text(encoding="utf-8"))["provider"]
+EVIDENCE: dict = {"provider": "nvidia", "model": os.environ.get("NVIDIA_MODEL") or _PROFILE_PROVIDER.get("model"),
                   "base_url_set": bool(os.environ.get("NVIDIA_BASE_URL")), "results": []}
 
 

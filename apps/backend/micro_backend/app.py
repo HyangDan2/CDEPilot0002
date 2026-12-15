@@ -72,6 +72,29 @@ def _read_active(data: Path) -> str | None:
     return f.read_text(encoding="utf-8").strip() or None if f.is_file() else None
 
 
+def _overridden_provider_defaults(profile, env: dict[str, str]) -> list[str]:
+    """Profile provider base_url/model are defaults, so they rank below Settings (settings.json) and .env.
+
+    to_env already lets real environment variables win; this drops a profile default whose key the user
+    saved in Settings or an .env file, so the engine's own precedence (env > settings.json > .env) applies.
+    """
+    prov = profile.data.get("provider") or {}
+    if not prov.get("name"):
+        return []
+    up = prov["name"].upper()
+    keys = [k for k in (f"{up}_MODEL", f"{up}_BASE_URL") if k in env]
+    if not keys:
+        return []
+    from chai_host import config as chai_config, user_settings
+    from dotenv import dotenv_values
+
+    taken = {k for k, v in user_settings.load(Path(os.environ["CHAI_DATA_DIR"]))["env"].items() if str(v).strip()}
+    for f in chai_config._env_file_candidates():
+        if f.is_file():
+            taken |= {k for k, v in dotenv_values(f).items() if (v or "").strip()}
+    return [k for k in keys if k in taken]
+
+
 def configure(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None) -> dict:
     """Apply the active profile to the process environment before the engine is imported."""
     root = paths.ensure_import_paths()
@@ -81,6 +104,8 @@ def configure(profile_ref: str | None = None, data_dir: str | None = None, web_d
     import micro_profile as mp
 
     env = mp.to_env(profile, data)
+    for key in _overridden_provider_defaults(profile, env):
+        env.pop(key)
     os.environ.update(env)
     if web_dir is not None:
         os.environ["CHAI_WEB_DIR"] = web_dir
