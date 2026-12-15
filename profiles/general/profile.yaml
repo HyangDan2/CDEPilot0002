@@ -6,6 +6,8 @@ description: Compact multi-step assistant. Can read attachments and create downl
 system_prompt_file: system.md
 provider:
   name: nvidia              # key comes from Settings or NVIDIA_API_KEY, never from this file
+  base_url: https://integrate.api.nvidia.com/v1   # default; NVIDIA_BASE_URL or Settings wins
+  model: nvidia/nemotron-3.5-super-vl-120b-a12b    # default; NVIDIA_MODEL or Settings wins
 modules:
   attachments: true
   artifacts: true

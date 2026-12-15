@@ -7,6 +7,8 @@ description: Uses only the MCPilot0001 calculator and text-utility tools over MC
 system_prompt_file: system.md
 provider:
   name: nvidia
+  base_url: https://integrate.api.nvidia.com/v1   # default; NVIDIA_BASE_URL or Settings wins
+  model: nvidia/nemotron-3.5-super-vl-120b-a12b    # default; NVIDIA_MODEL or Settings wins
 modules:
   attachments: true
   artifacts: false

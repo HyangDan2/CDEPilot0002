@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, sse_events, start_real
+from conftest import ROOT, base_env, sse_events, start_real
 
 MCPILOT = os.environ.get("MCPILOT_HOME", "")
 
@@ -113,3 +115,43 @@ def test_mcpilot_streamable_http_interop(tmp_path, mock_llm):
     finally:
         srv.terminate()
         srv.wait(10)
+
+
+_PROBE = """
+import json, sys
+from micro_backend.app import configure
+configure("general", sys.argv[1])
+from chai_host.config import load_settings
+s = load_settings()
+p = s.providers.get("nvidia")
+print(json.dumps({"active": s.provider, "ready": bool(p and p.ready), "model": p.model if p else None,
+                  "base_url": p.base_url if p else None}))
+"""
+
+
+def _probe(tmp_path, extra_env=None, settings_env=None):
+    import json as _json
+
+    data = tmp_path / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    if settings_env is not None:
+        (data / "settings.json").write_text(_json.dumps({"version": 1, "env": settings_env}), encoding="utf-8")
+    env = {**base_env(tmp_path), "NVIDIA_API_KEY": "test-not-a-secret", **(extra_env or {})}
+    out = subprocess.run([sys.executable, "-c", _PROBE, str(data)], env=env, cwd=str(ROOT),
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    return _json.loads(out.stdout.strip().splitlines()[-1])
+
+
+def test_key_only_uses_profile_provider_defaults(tmp_path):
+    """Live CI found that a key alone left no selectable provider; the profile now carries non-secret defaults."""
+    r = _probe(tmp_path)
+    assert r["active"] == "nvidia" and r["ready"]
+    assert r["base_url"] == "https://integrate.api.nvidia.com/v1"
+    assert r["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+
+def test_settings_and_env_win_over_profile_provider_defaults(tmp_path):
+    assert _probe(tmp_path / "s", settings_env={"NVIDIA_MODEL": "from-settings"})["model"] == "from-settings"
+    assert _probe(tmp_path / "e", extra_env={"NVIDIA_MODEL": "from-env"},
+                  settings_env={"NVIDIA_MODEL": "from-settings"})["model"] == "from-env"
