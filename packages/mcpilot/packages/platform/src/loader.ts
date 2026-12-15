@@ -41,9 +41,15 @@ function checkedPath(path: string): string {
   return path;
 }
 
+// Windows has no POSIX permission bits: Node reports 0o666/0o777 for every writable entry, so the
+// group/other-write check would reject every artifact there (access is governed by NTFS ACLs instead).
+// Symlink, file-type, hard-link and realpath checks still apply on every platform.
+const posixModes = process.platform !== 'win32';
+const samePath = (a: string, b: string) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+
 async function inspectPath(path: string, directory: boolean) {
   const stat = await lstat(path);
-  if (stat.isSymbolicLink() || (stat.mode & 0o022) !== 0 || (
+  if (stat.isSymbolicLink() || (posixModes && (stat.mode & 0o022) !== 0) || (
     directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1
   )) throw new PlatformError('INVALID_ARTIFACT_PATH');
   return stat;
@@ -56,7 +62,7 @@ async function within(root: string, relative: string, directory = false): Promis
     path = join(path, part);
     await inspectPath(path, i < parts.length - 1 || directory);
   }
-  if (await realpath(path) !== path) throw new PlatformError('INVALID_ARTIFACT_PATH');
+  if (!samePath(await realpath(path), path)) throw new PlatformError('INVALID_ARTIFACT_PATH');
   return path;
 }
 
@@ -186,7 +192,7 @@ export class ModuleLoader {
     const path = resolve(catalogPath);
     const root = dirname(path);
     await inspectPath(root, true);
-    if (await realpath(root) !== root) throw new PlatformError('INVALID_CATALOG');
+    if (!samePath(await realpath(root), root)) throw new PlatformError('INVALID_CATALOG');
     const catalog: { entries: CatalogEntry[]; defaults: string[] } = JSON.parse(
       (await boundedRead(path, 256 * 1024)).toString('utf8'),
     );

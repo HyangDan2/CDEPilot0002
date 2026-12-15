@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MCPilot Composition Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "compositionId",
+    "version",
+    "runtimeVersion",
+    "profile",
+    "transport",
+    "modules",
+    "runtimeLimits",
+    "security"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1"
+    },
+    "compositionId": {
+      "$ref": "#/$defs/moduleId"
+    },
+    "version": {
+      "$ref": "#/$defs/version"
+    },
+    "runtimeVersion": {
+      "$ref": "#/$defs/version"
+    },
+    "profile": {
+      "enum": [
+        "standalone",
+        "sidecar",
+        "minimal",
+        "multi-module"
+      ]
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "stdio",
+            "http",
+            "dual"
+          ]
+        },
+        "httpPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stdio"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "httpPort": false
+            }
+          },
+          "else": {
+            "required": [
+              "httpPort"
+            ],
+            "properties": {
+              "httpPort": true
+            }
+          }
+        }
+      ]
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "moduleId",
+          "version",
+          "artifactSha256",
+          "configuration"
+        ],
+        "properties": {
+          "moduleId": {
+            "$ref": "#/$defs/moduleId"
+          },
+          "version": {
+            "$ref": "#/$defs/version"
+          },
+          "artifactSha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "configuration": {
+            "type": "object",
+            "maxProperties": 128
+          }
+        }
+      },
+      "maxItems": 128,
+      "uniqueItems": true
+    },
+    "runtimeLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxPayloadBytes",
+        "defaultToolTimeoutMs",
+        "sessionIdleTimeoutMs",
+        "logBufferCapacity"
+      ],
+      "properties": {
+        "maxPayloadBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "defaultToolTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        },
+        "sessionIdleTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "logBufferCapacity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding",
+        "managementEnabled"
+      ],
+      "properties": {
+        "binding": {
+          "const": "loopback"
+        },
+        "managementEnabled": {
+          "type": "boolean"
+        },
+        "adminAuthRef": {
+          "$ref": "#/$defs/reference"
+        },
+        "dataAuthRef": {
+          "$ref": "#/$defs/reference"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "managementEnabled": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "adminAuthRef"
+            ],
+            "properties": {
+              "adminAuthRef": true
+            }
+          },
+          "else": {
+            "properties": {
+              "adminAuthRef": false
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "sidecar"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "transport": {
+            "properties": {
+              "kind": {
+                "const": "stdio"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "standalone"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "transport": {
+            "properties": {
+              "kind": {
+                "const": "http"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "multi-module"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "modules": {
+            "minItems": 2,
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "minimal"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "modules": {
+            "minItems": 1,
+            "maxItems": 1,
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "transport": {
+            "properties": {
+              "kind": {
+                "const": "stdio"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "security": {
+            "properties": {
+              "managementEnabled": {
+                "const": false
+              },
+              "dataAuthRef": false
+            },
+            "type": "object"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "moduleId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^(?!catalog$)[a-z0-9][a-z0-9_-]{1,31}$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "sha256": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "reference": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    }
+  }
+}

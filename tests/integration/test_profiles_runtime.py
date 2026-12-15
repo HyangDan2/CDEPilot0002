@@ -198,3 +198,53 @@ def test_mcpilot_home_from_dotenv_wins_over_bundled_runtime(tmp_path):
     assert _mcp_probe(tmp_path / "env", {"MCPILOT_HOME": "/opt/env-mcpilot", "MICRO_NODE": "/n"},
                       dotenv="MCPILOT_HOME=/opt/other-mcpilot\n")["servers"]["mcpilot"]["args"][0] \
         == "/opt/env-mcpilot/apps/server/dist/main.js"
+
+
+_INIT = [
+    {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+     "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+    {"jsonrpc": "2.0", "method": "notifications/initialized"},
+    {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+]
+
+
+@pytest.mark.skipif(not MCPILOT or not __import__("shutil").which("node"), reason="MCPilot runtime or node missing")
+def test_mcpilot_loader_accepts_windows_permission_bits(tmp_path):
+    """MM-P01: Node reports 0o666/0o777 on Windows; the vendored loader must not reject every module there.
+
+    Emulated on POSIX: artifacts made group/other-writable, process.platform reported as win32. Without the
+    patch the server exits with INVALID_ARTIFACT_PATH (the rc.3 Windows release smoke failure)."""
+    import shutil
+
+    rt = tmp_path / "mcpilot"
+    shutil.copytree(MCPILOT, rt)
+    for p in (rt / "apps" / "server" / "dist" / "platform-assets").rglob("*"):
+        p.chmod(0o777 if p.is_dir() else 0o666)
+    (rt / "apps" / "server" / "dist" / "platform-assets").chmod(0o777)
+    stdin = "".join(json.dumps(m) + "\n" for m in _INIT)
+    spoof = "data:text/javascript,Object.defineProperty(process,'platform',{value:'win32'})"
+    main = str(rt / "apps" / "server" / "dist" / "main.js")
+
+    def tools(*pre: str) -> list[str]:
+        proc = subprocess.Popen(["node", *pre, main, "--stdio", "--no-http"], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        out = ""
+        try:
+            proc.stdin.write(stdin)
+            proc.stdin.flush()
+            import time
+
+            deadline = time.time() + 20
+            while time.time() < deadline and '"id":2' not in out and proc.poll() is None:
+                line = proc.stdout.readline()
+                out += line
+        finally:
+            proc.kill()
+            proc.wait()
+        for line in out.splitlines():
+            if '"id":2' in line:
+                return [t["name"] for t in json.loads(line)["result"]["tools"]]
+        return []
+
+    assert "calculator_percentage" in tools("--import", spoof)
+    assert tools() == []  # POSIX keeps the upstream permission check
