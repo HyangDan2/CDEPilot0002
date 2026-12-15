@@ -162,6 +162,10 @@ async function pageMode() {
   }
   step("http_from_page", { results: http });
   step("ui_text", { value: await s.eval("document.body.innerText.slice(0, 1500)") });
+  // rc.4+ (FIX-02): the page's own readiness marker; absent on older builds.
+  step("readiness", { value: await s.eval(`(() => { const m = document.querySelector('[data-testid="readiness"]');
+    const f = document.querySelector('[data-testid="readiness-failure"]');
+    return m ? { state: m.dataset.state, ipc: m.dataset.ipc, failure: f ? { kind: f.dataset.kind, text: f.innerText } : null } : null; })()`) });
   await shot(s, opt("shot", ""));
   s.close();
   result.verdict = "probed";
@@ -193,9 +197,33 @@ async function uiMode() {
     const sheet = document.querySelector('[data-testid="settings"]');
     const tabs = sheet ? [...sheet.querySelectorAll('button,[role=tab]')].map(x => x.innerText.trim()).filter(Boolean) : [];
     const mcpTab = [...(sheet?.querySelectorAll('button,[role=tab]') ?? [])].find(x => /MCP/i.test(x.innerText));
-    if (mcpTab) { mcpTab.click(); await new Promise(r => setTimeout(r, 2500)); }
-    return { sheet: Boolean(sheet), tabs, mcp_tab: Boolean(mcpTab), text: (sheet?.innerText ?? "").slice(0, 2500),
-             mcp_panel: document.querySelector('[data-testid="mcp-panel"]')?.innerText?.slice(0, 2500) ?? null };
+    let mcp = null;
+    if (mcpTab) {
+      mcpTab.click();
+      // Wait for the probe result the tab shows (rc.4+); older builds have no state marker.
+      for (let i = 0; i < 60; i++) {
+        const st = document.querySelector('[data-testid="mcp-state"]')?.dataset.state;
+        if (st && st !== "not_probed" && st !== "probing") break;
+        await new Promise(r => setTimeout(r, 500));
+      }
+      const panel = document.querySelector('[data-testid="mcp-panel"]');
+      mcp = panel ? {
+        state: panel.querySelector('[data-testid="mcp-state"]')?.dataset.state ?? null,
+        servers: [...panel.querySelectorAll('[data-testid^="mcp-server-"]')].filter(x => !/mcp-server-error/.test(x.dataset.testid)).map(x => x.dataset.testid),
+        tools: [...panel.querySelectorAll('[data-testid="mcp-tool"]')].map(x => x.innerText.split("\n")[0].trim()).slice(0, 20),
+        errors: [...panel.querySelectorAll('[data-testid="mcp-server-error"]')].map(x => x.innerText.slice(0, 300)),
+        locked: Boolean(panel.querySelector('[data-testid="mcp-locked"]')),
+        disabled: Boolean(document.querySelector('[data-testid="mcp-disabled"]')),
+        recheck: Boolean(panel.querySelector('[data-testid="mcp-recheck"]')),
+      } : { disabled: Boolean(document.querySelector('[data-testid="mcp-disabled"]')) };
+    }
+    const about = document.querySelector('[data-testid="tab-about"]');
+    let aboutReadiness = null;
+    if (about) { about.click(); await new Promise(r => setTimeout(r, 600));
+      aboutReadiness = document.querySelector('[data-testid="about-readiness"]')?.innerText ?? null; }
+    if (mcpTab) { mcpTab.click(); await new Promise(r => setTimeout(r, 400)); }
+    return { sheet: Boolean(sheet), tabs, mcp_tab: Boolean(mcpTab), mcp, about_readiness: aboutReadiness,
+             mcp_panel: document.querySelector('[data-testid="mcp-panel"]')?.innerText?.slice(0, 1500) ?? null };
   })()`, 60000);
   step("settings_sheet", { value: clicked });
   await shot(s, opt("shot", ""));
