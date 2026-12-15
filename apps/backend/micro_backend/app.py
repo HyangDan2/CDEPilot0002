@@ -101,6 +101,34 @@ def _overridden_provider_defaults(profile, env: dict[str, str], user: dict[str, 
     return [k for k in (f"{up}_MODEL", f"{up}_BASE_URL") if k in env and k in user]
 
 
+def _runtime_value_ok(key: str, value: str) -> bool:
+    import shutil
+
+    if key == "MCPILOT_HOME":
+        return (Path(value) / "apps" / "server" / "dist" / "main.js").is_file()
+    return Path(value).is_file() or shutil.which(value) is not None  # MICRO_NODE
+
+
+def _check_runtime_overrides(subst: dict, bundled: dict, user: dict, profile) -> None:
+    """HF01 FIX-05: an override of the shipped MCP runtime that points at nothing must not break bundled MCP.
+
+    A stale MCPILOT_HOME or MICRO_NODE (an environment variable left from an older setup, Settings or .env)
+    used to win over the bundled runtime and the server died with "connection closed". When the override is
+    unusable and the bundle has a working copy, the bundled copy is used and the profile carries a visible
+    warning naming the ignored value and where it came from. A working override still wins.
+    """
+    for key in ("MCPILOT_HOME", "MICRO_NODE"):
+        value = subst.get(key)
+        if not value or value == bundled.get(key) or _runtime_value_ok(key, value):
+            continue
+        source = "environment variable" if os.environ.get(key, "").strip() else "Settings/.env"
+        if bundled.get(key):
+            subst[key] = bundled[key]
+            profile.warnings.append(f"{key} from {source} ('{value}') is not usable; using the bundled runtime")
+        else:
+            profile.warnings.append(f"{key} from {source} ('{value}') is not usable and no bundled runtime exists")
+
+
 def configure(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None) -> dict:
     """Apply the active profile to the process environment before the engine is imported."""
     root = paths.ensure_import_paths()
@@ -112,7 +140,9 @@ def configure(profile_ref: str | None = None, data_dir: str | None = None, web_d
     user = _user_values()
     # ${VAR} in profile MCP fields: environment > Settings > .env > the runtime shipped with the bundle.
     # An empty variable counts as unset, so it cannot blank out a default.
-    subst = {**paths.bundled_runtime(), **user, **{k: v for k, v in os.environ.items() if v.strip()}}
+    bundled = paths.bundled_runtime()
+    subst = {**bundled, **user, **{k: v for k, v in os.environ.items() if v.strip()}}
+    _check_runtime_overrides(subst, bundled, user, profile)
     env = mp.to_env(profile, data, subst=subst)
     for key in _overridden_provider_defaults(profile, env, user):
         env.pop(key)

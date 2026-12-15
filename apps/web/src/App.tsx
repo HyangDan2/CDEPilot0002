@@ -26,6 +26,7 @@ import { getHealth, type Health } from "./chai/sse";
 import { downloadUrl, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";
+import { checkReadiness, type Readiness } from "./micro/readiness";
 import { setLocale, t } from "./micro/i18n";
 import { applyTheme, savedTheme } from "./micro/theme";
 
@@ -140,6 +141,7 @@ export default function App() {
   attachRef.current = attachments;
   const [obs, setObs] = useState<RunObservation | null>(null);
   const [notice, setNotice] = useState("");
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
 
   const mods = profile?.modules ?? {};
   const flash = useCallback((m: string) => {
@@ -169,6 +171,8 @@ export default function App() {
       })
       .catch((e: Error) => setBootError(e.message));
     void refreshHealth();
+    // FIX-02: confirm the native bridge once, independent of chat, and keep the failing layer.
+    void checkReadiness().then(setReadiness);
   }, [refreshHealth]);
 
   const refreshSessions = useCallback(() => {
@@ -294,6 +298,21 @@ export default function App() {
         </button>
       </header>
 
+      <span hidden data-testid="readiness" data-state={readiness?.state ?? "BACKEND_READY"} data-ipc={readiness?.ipc ?? "checking"} />
+      {readiness?.failure ? (
+        <div className="banner banner--error" role="alert" data-testid="readiness-failure" data-kind={readiness.failure.kind}>
+          {t(
+            readiness.failure.kind === "tauri_acl"
+              ? "데스크톱 기능 권한이 거부되었습니다 (ACL): {m}"
+              : readiness.failure.kind === "origin_guard"
+                ? "이 화면은 이전 백엔드에 연결된 화면입니다. 앱을 다시 시작해 주세요: {m}"
+                : readiness.failure.kind === "backend_unavailable" || readiness.failure.kind === "http"
+                  ? "백엔드가 응답하지 않습니다: {m}"
+                  : "데스크톱 기능 호출에 실패했습니다: {m}",
+            { m: `${readiness.failure.code} (${readiness.failure.stage})` },
+          )}
+        </div>
+      ) : null}
       {bootError ? (
         <div className="banner banner--error" role="alert">
           {t("백엔드에 연결하지 못했습니다: {e}", { e: bootError })}
@@ -387,6 +406,7 @@ export default function App() {
         <Settings
           profile={profile}
           caps={caps}
+          readiness={readiness}
           onClose={() => setSettings(false)}
           onSaved={() => void refreshHealth()}
           onNotice={flash}

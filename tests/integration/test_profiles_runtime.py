@@ -252,14 +252,42 @@ def test_reference_mcp_uses_bundled_runtime_without_mcpilot_home(tmp_path):
     assert Path(srv["command"]).name.startswith("node")
 
 
+def _fake_mcpilot(root: Path) -> str:
+    (root / "apps/server/dist").mkdir(parents=True, exist_ok=True)
+    (root / "apps/server/dist/main.js").write_text("// placeholder build\n", encoding="utf-8")
+    return str(root)
+
+
 def test_mcpilot_home_from_dotenv_wins_over_bundled_runtime(tmp_path):
-    r = _mcp_probe(tmp_path, {"MICRO_NODE": "/opt/node/bin/node"}, dotenv="MCPILOT_HOME=/opt/other-mcpilot\n")
+    other = _fake_mcpilot(tmp_path / "other mcpilot")
+    env_home = _fake_mcpilot(tmp_path / "env mcpilot")
+    node = tmp_path / "node bin" / "node"
+    node.parent.mkdir()
+    node.write_text("", encoding="utf-8")
+    r = _mcp_probe(tmp_path, {"MICRO_NODE": str(node)}, dotenv=f"MCPILOT_HOME={other}\n")
     srv = r["servers"]["mcpilot"]
-    assert srv["command"] == "/opt/node/bin/node"
-    assert srv["args"][0] == "/opt/other-mcpilot/apps/server/dist/main.js"
-    assert _mcp_probe(tmp_path / "env", {"MCPILOT_HOME": "/opt/env-mcpilot", "MICRO_NODE": "/n"},
-                      dotenv="MCPILOT_HOME=/opt/other-mcpilot\n")["servers"]["mcpilot"]["args"][0] \
-        == "/opt/env-mcpilot/apps/server/dist/main.js"
+    assert srv["command"] == str(node) and r["warnings"] == [], r
+    assert srv["args"][0] == f"{other}/apps/server/dist/main.js"
+    assert _mcp_probe(tmp_path / "env", {"MCPILOT_HOME": env_home, "MICRO_NODE": str(node)},
+                      dotenv=f"MCPILOT_HOME={other}\n")["servers"]["mcpilot"]["args"][0] \
+        == f"{env_home}/apps/server/dist/main.js"
+
+
+@pytest.mark.skipif(not (ROOT / "runtime/mcpilot/apps/server/dist/main.js").is_file(),
+                    reason="bundled runtime/mcpilot not built (node packages/mcpilot-build/build.mjs runtime/mcpilot)")
+def test_unusable_runtime_override_falls_back_to_bundled_with_warning(tmp_path):
+    """HF01 FIX-05: a stale MCPILOT_HOME/MICRO_NODE (e.g. left from an older setup) must not break bundled MCP."""
+    empty = tmp_path / "MCPilot 없음"
+    empty.mkdir()
+    r = _mcp_probe(tmp_path, {"MCPILOT_HOME": str(empty), "MICRO_NODE": str(tmp_path / "no-node")})
+    srv = r["servers"]["mcpilot"]
+    assert Path(srv["args"][0]) == ROOT / "runtime/mcpilot/apps/server/dist/main.js", r
+    assert Path(srv["command"]).name.startswith("node") and Path(srv["command"]).is_file(), r
+    joined = " | ".join(r["warnings"])
+    assert "MCPILOT_HOME from environment variable" in joined and str(empty) in joined, r
+    assert "MICRO_NODE from environment variable" in joined, r
+    r2 = _mcp_probe(tmp_path / "dot", dotenv=f"MCPILOT_HOME={empty}\n")
+    assert "MCPILOT_HOME from Settings/.env" in " | ".join(r2["warnings"]), r2
 
 
 _INIT = [
