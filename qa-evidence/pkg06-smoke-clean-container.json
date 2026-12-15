@@ -11,14 +11,13 @@
     },
     "tool_call_run": {
       "pass": true,
-      "detail": "tpx2 HTTP Request: POST http://127.0.0.1:36903/v1/chat/completions \"HTTP/1.1 200 OK\"\nRESULT: words=3 chars=5 sentences=1thread: e4e5a25c82264773932a562817afe809"
+      "detail": "tpx2 HTTP Request: POST http://127.0.0.1:39717/v1/chat/completions \"HTTP/1.1 200 OK\"\nRESULT: words=3 chars=5 sentences=1thread: 455ce551fd0c46dda742d7b33afa0849"
     },
     "serve_healthz": {
       "pass": true,
-      "detail": "서 제외\"},\"generation\":{\"temperature\":0.2,\"max_tokens\":2048,\"request_timeout_s\":120.0,\"stream_usage\":true},\"recall\":{\"chunks\":0,\"indexed_at\":null,\"namespaces\":{}}}"
+      "detail": "\uc11c \uc81c\uc678\"},\"generation\":{\"temperature\":0.2,\"max_tokens\":2048,\"request_timeout_s\":120.0,\"stream_usage\":true},\"recall\":{\"chunks\":0,\"indexed_at\":null,\"namespaces\":{}}}"
     }
   },
   "passed": true,
-  "note": "scripted mock provider on the host loopback; not a live provider",
-  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset smoke-clean-container.json"
+  "note": "scripted mock provider on the host loopback; not a live provider"
 }

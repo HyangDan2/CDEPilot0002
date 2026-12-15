@@ -96,7 +96,7 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 | 항목 | 값 |
 |---|---|
 | 원본 | `HyangDan2/MCPilot0001` @ `9ba90647319e67d7449a2e151d1a296af944173a` (0.1.0-alpha, WO-MCP-02-CLOSE 동결), MIT |
-| 제품 사본 | `packages/mcpilot` (수정 없음, 44개 파일, blob SHA를 manifest에 고정, 패치 `upstream/patches/mcpilot.patch`는 비어 있음) |
+| 제품 사본 | `packages/mcpilot` (44개 파일, 원본은 `upstream/pristine/mcpilot`, blob SHA를 manifest에 고정). 패치 1건 MM-P01: Windows에서 로더의 POSIX 권한 비트 검사를 생략(Node.js가 Windows 파일을 0o666으로 보고해 모든 모듈이 거부됐음), `upstream/patches/mcpilot.patch` |
 | 범위 | `apps/server`, `packages/{contracts,sdk,core,platform,transports}`, `examples/{calculator,text-utility}`(+ external-reference 소스는 계보용), manifest 스키마 2개, LICENSE |
 | 빌드 | `packages/mcpilot-build/build.mjs`: esbuild로 서버와 의존성을 `main.js` 한 파일로 묶고, 업스트림 `package-modules.mjs`와 같은 방식으로 모듈 카탈로그를 만든다. npm 의존성은 `packages/mcpilot-build/package-lock.json`에 고정 |
 | Node.js | `scripts/release/fetch-node.py`: v22.24.0 공식 배포본을 받아 고정 SHA-256으로 확인한 뒤 `runtime/node`에 넣는다 |

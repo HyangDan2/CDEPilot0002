@@ -2,29 +2,28 @@
   "qa": "QA-16",
   "provider": "scripted mock (not live): LLM call count and tokens not reported",
   "environment": {
-    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.43",
     "cpus": 4,
     "python": "3.13.18"
   },
   "results": {
-    "startup_s": 0.938,
+    "startup_s": 0.989,
     "idle_rss_mb": 109.1,
     "active_peak_rss_mb": 142.1,
     "task": "CALL calc {\"expression\": \"6*7\"}",
     "runs": 10,
     "success_rate": "10/10",
     "latency_s": {
-      "median": 0.265,
-      "p90": 0.32,
-      "max": 0.551
+      "median": 0.279,
+      "p90": 0.28,
+      "max": 0.623
     },
-    "bundle_dir_mb": 151.3,
+    "bundle_dir_mb": 281.3,
     "assets_mb": {
-      "MicroAgent-1.0.0-rc.2-linux-x64-headless.tar.gz": 69.1,
-      "MicroAgent-1.0.0-rc.2-web.zip": 0.3,
-      "MicroAgent-1.0.0-rc.2-offline.zip": 96.8
+      "MicroAgent-1.0.0-rc.3-linux-x64-headless.tar.gz": 114.4,
+      "MicroAgent-1.0.0-rc.3-web.zip": 0.3,
+      "MicroAgent-1.0.0-rc.3-offline.zip": 97.5
     }
   },
-  "passed": true,
-  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset qa16-benchmark-linux.json"
+  "passed": true
 }

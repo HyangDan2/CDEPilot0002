@@ -1,15 +1,15 @@
 {
   "qa_id": "QA-03 / Gate 02 mandatory live execution",
   "status": "PASS",
-  "source": "GitHub Actions ci run 49434347445 (beta be8da76, product 1.0.0-rc.2), job log step 'Live evidence'",
+  "source": "GitHub Actions ci run 49500668490 (beta efc3489, product 1.0.0-rc.3), job log step 'Live evidence'",
   "provider_key": "repository Actions secret NVIDIA_API_KEY (value never printed or stored)",
   "endpoint": "profile default https://integrate.api.nvidia.com/v1 (NVIDIA_BASE_URL not set)",
   "tests": {
     "tests/e2e/test_live.py::test_live_01_conversation_and_context": "PASSED",
     "tests/e2e/test_live.py::test_live_02_multi_step_tools_success_rate": "PASSED",
-    "tests/e2e/test_live.py::test_live_03_mcpilot_tool": "SKIPPED (MCPilot0001 is private, CI cannot build it; local runs have no key)"
+    "tests/e2e/test_live.py::test_live_03_mcpilot_tool": "PASSED (MCPilot0001 vendored and built in CI since rc.3; bundled runtime, no MCPILOT_HOME)"
   },
-  "pytest_summary": "70 passed, 6 skipped",
+  "pytest_summary": "80 passed, 0 skipped",
   "history": [
     {
       "run": 49432927574,
@@ -30,6 +30,16 @@
       "run": 49434347445,
       "sha": "be8da76",
       "result": "candidate code; live_01, live_02 PASSED; multi-step 3/3"
+    },
+    {
+      "run": 49497723017,
+      "sha": "8fc73b2",
+      "result": "rc.3 first candidate; live_01, live_02 3/3, live_03 MCPilot PASSED (79 passed)"
+    },
+    {
+      "run": 49500668490,
+      "sha": "efc3489",
+      "result": "rc.3 candidate after Windows loader fix MM-P01; live_01, live_02 3/3, live_03 MCPilot PASSED (80 passed)"
     }
   ],
   "evidence": {
@@ -40,20 +50,20 @@
       {
         "scenario": "live_multi_turn",
         "ok": true,
-        "seconds": 2.43,
+        "seconds": 2.11,
         "final": "run.end",
         "status": "completed",
         "tool_calls": [],
         "usage": {
           "input_tokens": 5448,
-          "output_tokens": 37,
-          "total_tokens": 5485
+          "output_tokens": 33,
+          "total_tokens": 5481
         }
       },
       {
         "scenario": "live_multi_step_1",
         "ok": true,
-        "seconds": 3.08,
+        "seconds": 3.18,
         "final": "run.end",
         "status": "completed",
         "tool_calls": [
@@ -62,14 +72,14 @@
         ],
         "usage": {
           "input_tokens": 10972,
-          "output_tokens": 226,
-          "total_tokens": 11198
+          "output_tokens": 246,
+          "total_tokens": 11218
         }
       },
       {
         "scenario": "live_multi_step_2",
         "ok": true,
-        "seconds": 3.12,
+        "seconds": 2.77,
         "final": "run.end",
         "status": "completed",
         "tool_calls": [
@@ -78,14 +88,14 @@
         ],
         "usage": {
           "input_tokens": 10972,
-          "output_tokens": 237,
-          "total_tokens": 11209
+          "output_tokens": 223,
+          "total_tokens": 11195
         }
       },
       {
         "scenario": "live_multi_step_3",
         "ok": true,
-        "seconds": 3.12,
+        "seconds": 3.11,
         "final": "run.end",
         "status": "completed",
         "tool_calls": [
@@ -94,8 +104,23 @@
         ],
         "usage": {
           "input_tokens": 10972,
-          "output_tokens": 225,
-          "total_tokens": 11197
+          "output_tokens": 232,
+          "total_tokens": 11204
+        }
+      },
+      {
+        "scenario": "live_mcpilot",
+        "ok": true,
+        "seconds": 3.67,
+        "final": "run.end",
+        "status": "completed",
+        "tool_calls": [
+          "mcpilot_calculator_percentage"
+        ],
+        "usage": {
+          "input_tokens": 9085,
+          "output_tokens": 117,
+          "total_tokens": 9202
         }
       }
     ],
