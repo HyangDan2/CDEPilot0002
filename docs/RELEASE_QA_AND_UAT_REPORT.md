@@ -1,6 +1,6 @@
 # Micro Agent R1.0 릴리스 QA 및 UAT 보고서
 
-WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.3 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`) · MCP 서버 MCPilot0001 @ `9ba90647319e` (번들 포함)
+WO-MA-R10-0001 Rev.01 · WO-MA-R10-UAT-HF01 · 제품 1.0.0-rc.4 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`) · MCP 서버 MCPilot0001 @ `9ba90647319e` (번들 포함)
 
 **최종 상태: READY FOR PO UAT (rc.3 재시험).** 필수 엔지니어링 게이트가 모두 통과했습니다. 실제 NVIDIA Provider로 한 필수 Live 검증(Gate 02, QA-03)은 CI run 49500668490에서 통과했고(여러 턴 기억 PASS, 다단계 도구 작업 3/3, 번들 MCPilot 도구 호출 PASS), 엔지니어링 QA 기준 Critical·High 결함은 없습니다. 실화면 항목 PKG-09~11은 PO UAT로 이관했으며 PASS로 세지 않았습니다. PO UAT 승인 전까지 정식 릴리스로 승격하지 않습니다.
 
@@ -9,6 +9,8 @@ Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번
 **PO UAT 1차 리뷰(2026-12-15): rc.2 불합격, rc.3 필요.** UAT 14개 중 9개는 PO 확인 PASS이고 UAT-01은 실행·화면까지 확인했습니다. UAT-10(프로필 전환 IPC 오류, High), UAT-07(reference-mcp 텍스트 첨부), UAT-12(화면 디자인)가 통과하지 못했고, UAT-06(MCPilot 연동)은 환경 미준비로 유효한 시험이 아니어서 재시험이 필요합니다(11장).
 
 **rc.3(2026-12-15):** 1차 리뷰의 결함 3건을 고치고, MCPilot0001과 Node.js를 번들에 넣어 앱만 실행하면 MCP가 동작하게 했습니다(`MCPILOT_HOME`, Node.js 설치 불필요). UAT-06, 07, 10은 PO 재시험이 필요하고, UAT-12 화면 재설계는 PO 승인 전이라 넣지 않았습니다(11.6).
+
+**HF01(rc.4, 2026-12-15): READY FOR PO UAT.** rc.3에서 PO가 본 MCP 오류의 원인 3가지를 실제 Windows 번들로 재현하고 고쳤습니다. IPC 오류는 러너에서 재현하지 못했고 창 안쪽을 관찰할 수 없어 ENGINEERING VERIFIED / NATIVE UAT NOT VERIFIED입니다. CHAI IPC 수정 이식(FIX-01)은 업스트림에 검증된 수정이 없어 BLOCKED입니다(12장).
 
 판정 원칙: Mock 결과는 Live PASS로 올리지 않았고, CI 빌드 성공은 실제 GUI PASS로 세지 않았으며, Deferred는 PASS로 집계하지 않았습니다.
 
@@ -326,3 +328,73 @@ PO 지시("업스트림으로 땡겨서 스탠드얼론으로 되게 빌드, Mic
 3. UAT-07: reference-mcp와 general에서 txt 또는 md 첨부 요약.
 4. UAT-01 남은 확인: 앱 종료 후 작업 관리자에 `micro-agent.exe`와 `node.exe`가 남지 않는지.
 5. UAT-12: HDAI 참고 화면 재설계를 진행할지 PO 결정. 결정 전까지 FAIL 유지.
+
+## 12. HF01 핫픽스: rc.3 MCP·IPC 오류 (WO-MA-R10-UAT-HF01, rc.4)
+
+PO 재시험 결과(2026-12-15): "실제로 MCP, IPC 에러가 터짐, 1, 7번은 OK". 오류 화면이나 로그는 함께 오지 않아, GitHub Windows 러너에서 실제 rc.3 포터블 zip을 공백·한글이 든 폴더에 풀어 같은 상황을 다시 만들었습니다. 근거: `qa-evidence/hf01-native-windows.json`.
+
+**판정: READY FOR PO UAT (rc.4).** MCP는 실제 Windows 번들에서 원인을 재현하고 고쳤습니다. IPC는 **ENGINEERING VERIFIED / NATIVE UAT NOT VERIFIED**입니다. 창 안쪽(WebView2)을 외부에서 관찰할 수 없어 PO 실기 확인이 필요합니다.
+
+### 12.1 rc.3 실패 원인 (Phase 00)
+
+| 증상 | 재현 | 원인 |
+|---|---|---|
+| MCP 화면에 서버·도구가 안 보임 | reference-mcp, 채팅 전 `/v1/mcp`: 등록은 정상, 상태 `{}`·도구 `[]` | 엔진이 첫 채팅 때 에이전트를 만들면서만 MCP에 연결. 새로고침도 캐시만 지움 |
+| 예전 설정에서 MCP 실패 | `MCPILOT_HOME`이 없는 폴더를 가리킴 → 도구 호출 없음, 오류 "ExceptionGroup…" | 환경변수가 번들 경로보다 앞서고, 경로 오류가 그대로 묻힘 |
+| rc.2 데이터로 올린 뒤 401 | 설정에 키 저장됨, Provider는 "not set", 실행 401 | 비어 있는 환경변수 하나가 설정에 저장한 키를 가림 |
+| IPC 오류 | 러너에서 재현 못 함 | rc.3 웹 화면은 데스크톱 명령을 부르지 않음. IPC는 백엔드가 죽었을 때 뜨는 셸 복구 화면에만 있음. 원인 미확정 |
+
+정상 경로는 rc.3에서도 동작했습니다: 실제 번들의 Node.js와 MCPilot으로 `mcpilot_calculator_percentage` 호출, 결과 `{"amount":225}`. 창을 닫으면 6개 시나리오 모두 남는 자식 프로세스가 없었습니다.
+
+창 내부 관찰: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`와 WebView2 정책(`AdditionalBrowserArguments`) 둘 다 이 셸의 WebView2에 적용되지 않아 CDP 연결이 안 됐습니다(브라우저 프로세스 명령줄로 확인). 그래서 창 안 IPC 허용·거부, 복구 화면, MCP 탭 화면은 러너에서 보지 못했고, 성공이나 실패로 세지 않았습니다.
+
+### 12.2 rc.4 변경
+
+| 항목 | 내용 | 위치 |
+|---|---|---|
+| FIX-01 CHAI IPC 수정 이식 | **BLOCKED.** QBPilot0001 HF03/HF04에는 Windows 실기에서 검증된 IPC 수정이 없음(HF04는 진단 전용 기능, 실기 ACL 증거 NOT-RUN). 이식한 파일 0, 셸 보안 경계(ACL, Origin Guard, 복구·기능 명령 분리) 변경 없음 | - |
+| FIX-02 준비 상태 | 시작 시 HTTP와 실제 데스크톱 명령 1개(`chai_backend_info`)를 채팅과 무관하게 한 번 확인. `IPC_READY` / `BACKEND_UNAVAILABLE` / `RECOVERY_REQUIRED`와 실패 계층(`tauri_acl`, `origin_guard`, `backend_unavailable`, `native_invoke`, `http`)을 화면 빨간 줄과 설정 > 정보 "상태"에 표시. 재시도·대기·강제 재시작 없음 | `apps/web/src/micro/readiness.ts` |
+| FIX-03 채팅 전 MCP | 기동 직후 공식 어댑터 세션으로 initialize와 tools/list만 수행(LLM·키 불필요). 서버별 상태·이유·서버 정보·입출력 스키마, 에이전트 허용 여부. `POST /v1/mcp/probe`, 새로고침이 실제로 재확인. 런타임·레지스트리 추가 없음 | 패치 MA-P06 |
+| FIX-04 MCP 탭 | 설정에 MCP 탭. 상태, 서버, 번들 MCPilot, 도구와 스키마, 다시 확인, 실패 이유. 꺼짐과 실패를 구분, 잠긴 프로필은 보기 전용. general 프로필은 MCP 꺼짐 그대로(기본 권한 확대 없음) | `apps/web/src/micro/Mcp.tsx` |
+| FIX-05 번들 런타임 | 쓸 수 없는 `MCPILOT_HOME`·`MICRO_NODE`는 번들 것으로 대체하고 무시한 값과 출처를 경고로 표시. 빈 환경변수가 저장한 키를 가리지 않음. MCPilot0001 원본 변경 없음 | `micro_backend/app.py`, 패치 MA-P07 |
+| FIX-06 수명주기 | 변경 없음. 아래 실기 결과로 확인 | - |
+
+엔진 반입본 패치는 MA-P01~07, 계보 검증 PASS(84개 파일).
+
+### 12.3 rc.4 검증
+
+| 게이트 | 결과 | 근거 |
+|---|---|---|
+| HF-01 실패 증적 | PASS(환경 제한 명시) | PO 로그 없음. 러너 재현 3회, 위 12.1 |
+| HF-02 첫 채팅 전 IPC | ENGINEERING VERIFIED / NATIVE UAT NOT VERIFIED | 준비 상태 코드·빌드. 창 안 호출은 PO 확인 |
+| HF-03 Provider 없이 MCP 확인 | PASS | Windows rc.4, 키 없음: 채팅 전 probe ok, MCPilot0001 0.1.0-alpha. 통합 테스트 |
+| HF-04/05 새 폴더·기존 설정 | PASS | Windows rc.4 s1·s2·s5b |
+| HF-06/07 번들 Node·MCPilot, stdio | PASS | Windows rc.4 레지스트리가 번들 경로, initialize·tools/list ok |
+| HF-08 Streamable HTTP | PASS | 통합 테스트 |
+| HF-09 실제 도구 호출 | PASS | Windows rc.4: `mcpilot_calculator_percentage`(1250, 18) → `{"amount":225}`. CI Live run 49546357814 |
+| HF-10 새로고침·재연결 | PASS | 통합 테스트(새로고침이 실제 재확인). 서버가 보내는 목록 변경 알림은 연결을 유지하지 않는 구조라 받지 않고, 다시 확인으로 대신함 |
+| HF-11 프로필 정책 | PASS | general 403(꺼짐), reference-mcp 허용 목록. 통합 테스트 |
+| HF-12 IPC 허용·거부 | ENGINEERING VERIFIED / NATIVE UAT NOT VERIFIED | capability·Origin Guard 변경 없음(rc.3과 동일) |
+| HF-13 백엔드 재시작·Origin | ENGINEERING VERIFIED / NATIVE UAT NOT VERIFIED | 사이드카 강제 종료 후 셸은 살아 있고 사용자 조치 없이 새로 띄우지 않음. 복구 화면 동작은 PO 확인 |
+| HF-14/15 첨부·세션 | PASS | E2E-06/07/10 |
+| HF-16 자식 프로세스 정리 | PASS | Windows rc.3·rc.4 각 6개 시나리오, 창 닫은 뒤 남은 프로세스 0 |
+| HF-17 계보 | PASS | `lineage.py verify` |
+| HF-18 Windows 포터블 빌드 | PASS | release-rc run 49546787259 |
+| HF-19 실제 WebView2 MCP 화면 | DEFERRED TO PO UAT | CDP 불가 |
+| HF-20 네이티브 대화상자 | DEFERRED TO PO UAT | 러너 실화면 없음 |
+
+전체 테스트 84개 통과(CI run 49546357814, Live 3/3 포함). Draft `v1.0.0-rc.4`(id 483251355, 빌드 `bb58c09`, 24개 파일, 상태 READY FOR PO UAT). rc.1~rc.3 Draft는 되돌릴 후보로 그대로 둡니다. UAT-12(화면 재설계)는 이번 범위가 아니며 FAIL 그대로입니다.
+
+### 12.4 PO 재시험 (rc.4 Windows 포터블 zip)
+
+1. HF01: 새 폴더에 압축을 풀고 실행.
+2. HF02: 채팅하지 않고 설정 > MCP. general이면 "꺼짐" 안내, reference-mcp로 바꾸고 다시 실행.
+3. HF03: MCP 탭에 mcpilot "연결됨"과 도구 6개.
+4. HF04: "What is 18% of 1250?" → 도구 호출 표시와 225.
+5. HF05: MCP 탭 "다시 확인".
+6. HF06: general ↔ reference-mcp 전환 후 다시 실행.
+7. HF07: 첨부 추가와 결과 파일 저장(general).
+8. HF08: rc.3 폴더의 `data`를 rc.4 폴더로 복사해 실행, 4번 반복.
+9. HF09: 창을 닫은 뒤 작업 관리자에 `micro-agent.exe`, `node.exe`가 남지 않는지.
+
+화면 위에 빨간 줄이 뜨거나 IPC 오류가 나면 그 문구와 설정 > 정보의 "상태" 줄을 캡처해 주세요. 실패한 계층(`tauri_acl`, `origin_guard` 등)이 나옵니다.
