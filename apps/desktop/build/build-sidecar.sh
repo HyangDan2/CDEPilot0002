@@ -15,6 +15,8 @@ BIN="$OUT/micro-agent/micro-agent"
 [ -f "$BIN.exe" ] && BIN="$BIN.exe"
 [ -f "$BIN" ] || { echo "sidecar binary missing: $BIN"; exit 1; }
 du -sh "$OUT/micro-agent"
+# The bundled Node must stay executable on Linux/macOS (PyInstaller copies data files).
+for N in "$OUT"/micro-agent/_internal/runtime/node/node; do [ -f "$N" ] && chmod 0755 "$N"; done
 
 # Smoke: CLI info, then serve on a free loopback port until /healthz and /v1/capabilities answer.
 mkdir -p "$R/.var"

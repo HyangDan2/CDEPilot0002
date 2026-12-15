@@ -1,0 +1,18 @@
+{
+  "name": "@mcpilot/server",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mcpilot": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@mcpilot/contracts": "0.1.0-alpha",
+    "@mcpilot/core": "0.1.0-alpha",
+    "@mcpilot/transports": "0.1.0-alpha",
+    "@mcpilot/platform": "0.1.0-alpha"
+  }
+}

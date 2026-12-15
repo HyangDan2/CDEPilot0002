@@ -12,7 +12,7 @@ on:
       tag:
         description: "Release tag (Draft only)"
         type: string
-        default: "v1.0.0-rc.2"
+        default: "v1.0.0-rc.3"
       live_status:
         description: "Live provider verification status for RELEASE_MANIFEST.json (PASS only with live evidence)"
         type: string
@@ -45,7 +45,7 @@ jobs:
           git checkout -q FETCH_HEAD
           git config --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: npm, cache-dependency-path: "apps/web/package-lock.json\napps/desktop/package-lock.json" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: "apps/web/package-lock.json\napps/desktop/package-lock.json\npackages/mcpilot-build/package-lock.json" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip, cache-dependency-path: apps/backend/requirements.txt }
       - name: Rust toolchain (preinstalled rustup)
@@ -57,8 +57,15 @@ jobs:
       - name: Web build
         shell: bash
         run: npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build
+      - name: MCP runtime (vendored MCPilot0001 + pinned Node.js, shipped inside the bundle)
+        shell: bash
+        run: |
+          npm ci --prefix packages/mcpilot-build --no-audit --no-fund
+          node packages/mcpilot-build/build.mjs runtime/mcpilot
+          python scripts/release/fetch-node.py win-x64 runtime/node
       - name: Frozen backend (sidecar + headless) and smoke
         shell: bash
+        env: { MICRO_REQUIRE_RUNTIME: "1" }
         run: |
           python -m pip install -r apps/backend/requirements.txt "$PYINSTALLER"
           PY=python bash apps/desktop/build/build-sidecar.sh
@@ -114,12 +121,18 @@ jobs:
           git checkout -q FETCH_HEAD
           git config --unset-all http.https://github.com/.extraheader
       - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: npm, cache-dependency-path: apps/web/package-lock.json }
+        with: { node-version: "22", cache: npm, cache-dependency-path: "apps/web/package-lock.json\npackages/mcpilot-build/package-lock.json" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip, cache-dependency-path: requirements-dev.txt }
       - name: Web build
         run: npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build
+      - name: MCP runtime (vendored MCPilot0001 + pinned Node.js, shipped inside the bundle)
+        run: |
+          npm ci --prefix packages/mcpilot-build --no-audit --no-fund
+          node packages/mcpilot-build/build.mjs runtime/mcpilot
+          python scripts/release/fetch-node.py linux-x64 runtime/node
       - name: Frozen backend (headless) and smoke
+        env: { MICRO_REQUIRE_RUNTIME: "1" }
         run: |
           python -m pip install -r requirements-dev.txt "$PYINSTALLER"
           PY=python bash apps/desktop/build/build-sidecar.sh

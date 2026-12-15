@@ -3,4 +3,4 @@
 It does not implement an agent loop, tool dispatch or context management (AC-03/AC-04): every
 run is executed by the vendored upstream ``chai_host`` (Deep Agents / LangGraph).
 """
-__version__ = "1.0.0-rc.2"
+__version__ = "1.0.0-rc.3"

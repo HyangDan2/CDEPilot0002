@@ -18,7 +18,7 @@ BASE = "schema: micro-agent-profile/v1\nid: t1\nname: T\n"
 @pytest.mark.parametrize("pid", ["general", "reference-mcp"])
 def test_reference_profiles_valid(pid, tmp_path):
     p = mp.load(ROOT / "profiles" / pid)
-    env = mp.to_env(p, tmp_path, {"MCPILOT_HOME": "/opt/mcpilot"})
+    env = mp.to_env(p, tmp_path, {"MCPILOT_HOME": "/opt/mcpilot", "MICRO_NODE": "node"})
     allow = tuple(env["MICRO_TOOL_ALLOWLIST"].split(","))
     assert not allowlisted("execute", allow)
     assert not allowlisted("task", allow)
@@ -32,11 +32,16 @@ def test_general_tools(tmp_path):
 
 
 def test_reference_mcp_tools(tmp_path):
-    env = mp.to_env(mp.load(ROOT / "profiles/reference-mcp"), tmp_path, {"MCPILOT_HOME": "/opt/m"})
+    env = mp.to_env(mp.load(ROOT / "profiles/reference-mcp"), tmp_path,
+                    {"MCPILOT_HOME": "/opt/m", "MICRO_NODE": "/opt/node"})
     allow = tuple(env["MICRO_TOOL_ALLOWLIST"].split(","))
     assert allowlisted("mcpilot_calculator_add", allow)
     assert not allowlisted("write_file", allow) and not allowlisted("calc", allow)
+    # attachments are on: text attachments in /uploads/ are read with read_file (UAT-07); no listing or search
+    assert allowlisted("read_file", allow)
+    assert not any(allowlisted(t, allow) for t in ("ls", "glob", "grep", "edit_file", "delete"))
     assert '"/opt/m/apps/server/dist/main.js"' in env["CHAI_MCP_SERVERS"]
+    assert '"command": "/opt/node"' in env["CHAI_MCP_SERVERS"]
     assert env["CHAI_MCP_INTERRUPT"] == "mcpilot_text_split"
 
 
@@ -146,3 +151,12 @@ def test_contract_1_0_profiles_and_events_still_valid():
                    "ui": {"title": "x", "density": "compact", "theme": "system", "suggestions": ["a"]}}
     assert validate("AgentProfile", v10_profile) == []
     assert validate("AgentRun", {"message": "hi", "thread_id": None, "attachments": []}) == []
+
+
+def test_attachments_without_artifacts_allow_only_read_file(tmp_path):
+    p = mp.parse(BASE + "modules: {attachments: true, artifacts: false}\n")
+    allow = tuple(mp.to_env(p, tmp_path, {})["MICRO_TOOL_ALLOWLIST"].split(","))
+    assert allowlisted("read_file", allow) and not allowlisted("ls", allow) and not allowlisted("write_file", allow)
+    p = mp.parse(BASE + "modules: {attachments: false, artifacts: false}\n")
+    allow = tuple(mp.to_env(p, tmp_path, {})["MICRO_TOOL_ALLOWLIST"].split(","))
+    assert not allowlisted("read_file", allow)

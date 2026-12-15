@@ -1,9 +1,11 @@
 # Reference profile 2: Domain-specific MCP Agent (MCPilot0001 calculator + text-utility).
-# Set MCPILOT_HOME to the MCPilot0001 checkout (built) before start; without it the server is skipped.
+# The bundle ships MCPilot0001 and a Node.js runtime, so this works out of the box. MICRO_NODE and
+# MCPILOT_HOME point at the bundled copies; set MCPILOT_HOME (env or .env next to the app) to use another
+# built MCPilot0001 checkout instead.
 schema: micro-agent-profile/v1
 id: reference-mcp
 name: MCP Tool Agent
-description: Uses only the MCPilot0001 calculator and text-utility tools over MCP stdio. No file writes.
+description: Uses only the MCPilot0001 calculator and text-utility tools over MCP stdio, and reads attached files. No file writes.
 system_prompt_file: system.md
 provider:
   name: nvidia
@@ -19,13 +21,13 @@ modules:
   subagents: false
   skills: false
 tools:
-  allow: [write_todos, "mcpilot_*"]
+  allow: [write_todos, read_file, "mcpilot_*"]
   approval_required: [mcpilot_text_split]
 mcp:
   servers:
     mcpilot:
       transport: stdio
-      command: node
+      command: ${MICRO_NODE}
       args: ["${MCPILOT_HOME}/apps/server/dist/main.js", "--stdio", "--no-http"]
 limits:
   max_steps: 30

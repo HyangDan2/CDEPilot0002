@@ -1,0 +1,23 @@
+{
+  "name": "micro-agent-mcpilot-build",
+  "version": "1.0.0-rc.3",
+  "private": true,
+  "description": "Builds the MCPilot0001 stdio server (vendored in packages/mcpilot) into one self-contained runtime for the Micro Agent bundles.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": { "build": "node build.mjs ../../runtime/mcpilot" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "es-module-lexer": "1.7.0",
+    "express": "5.3.0",
+    "semver": "7.8.6",
+    "tar": "7.5.24",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

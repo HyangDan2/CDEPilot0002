@@ -1,7 +1,7 @@
 {
   "name": "@cdepilot/micro-agent-desktop",
   "private": true,
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-rc.3",
   "type": "module",
   "description": "Micro Agent desktop shell (Tauri 2), vendored from CHAI Desktop",
   "scripts": {

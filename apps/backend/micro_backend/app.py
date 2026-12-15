@@ -72,7 +72,23 @@ def _read_active(data: Path) -> str | None:
     return f.read_text(encoding="utf-8").strip() or None if f.is_file() else None
 
 
-def _overridden_provider_defaults(profile, env: dict[str, str]) -> list[str]:
+def _user_values() -> dict[str, str]:
+    """Non-empty values the user saved in Settings (settings.json) or an .env file; Settings wins over .env."""
+    from chai_host import config as chai_config, user_settings
+    from dotenv import dotenv_values
+
+    out: dict[str, str] = {}
+    for f in chai_config._env_file_candidates():
+        if f.is_file():
+            for k, v in dotenv_values(f).items():
+                if (v or "").strip():
+                    out.setdefault(k, v)  # engine merge order: the first .env that sets a key wins
+    saved = user_settings.load(Path(os.environ["CHAI_DATA_DIR"]))["env"]
+    out.update({k: v for k, v in saved.items() if str(v).strip()})
+    return out
+
+
+def _overridden_provider_defaults(profile, env: dict[str, str], user: dict[str, str]) -> list[str]:
     """Profile provider base_url/model are defaults, so they rank below Settings (settings.json) and .env.
 
     to_env already lets real environment variables win; this drops a profile default whose key the user
@@ -82,17 +98,7 @@ def _overridden_provider_defaults(profile, env: dict[str, str]) -> list[str]:
     if not prov.get("name"):
         return []
     up = prov["name"].upper()
-    keys = [k for k in (f"{up}_MODEL", f"{up}_BASE_URL") if k in env]
-    if not keys:
-        return []
-    from chai_host import config as chai_config, user_settings
-    from dotenv import dotenv_values
-
-    taken = {k for k, v in user_settings.load(Path(os.environ["CHAI_DATA_DIR"]))["env"].items() if str(v).strip()}
-    for f in chai_config._env_file_candidates():
-        if f.is_file():
-            taken |= {k for k, v in dotenv_values(f).items() if (v or "").strip()}
-    return [k for k in keys if k in taken]
+    return [k for k in (f"{up}_MODEL", f"{up}_BASE_URL") if k in env and k in user]
 
 
 def configure(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None) -> dict:
@@ -103,8 +109,12 @@ def configure(profile_ref: str | None = None, data_dir: str | None = None, web_d
     profile = find_profile(profile_ref, data)
     import micro_profile as mp
 
-    env = mp.to_env(profile, data)
-    for key in _overridden_provider_defaults(profile, env):
+    user = _user_values()
+    # ${VAR} in profile MCP fields: environment > Settings > .env > the runtime shipped with the bundle.
+    # An empty variable counts as unset, so it cannot blank out a default.
+    subst = {**paths.bundled_runtime(), **user, **{k: v for k, v in os.environ.items() if v.strip()}}
+    env = mp.to_env(profile, data, subst=subst)
+    for key in _overridden_provider_defaults(profile, env, user):
         env.pop(key)
     os.environ.update(env)
     if web_dir is not None:

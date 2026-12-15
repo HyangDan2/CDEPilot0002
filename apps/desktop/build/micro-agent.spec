@@ -8,6 +8,7 @@ Layout inside the bundle (_internal/) mirrors the repository, so paths.resources
   profiles/                               reference Agent Profiles
   apps/web/dist/                          compact web UI (served same-origin)
   upstream/manifest.json, upstream/licenses/
+  runtime/mcpilot/, runtime/node/            bundled MCP server (MCPilot0001) and the Node.js that runs it
 Third-party dependencies are collected by analysing a probe that imports those packages; the product
 modules themselves are then dropped from the archive so the source copies above are the ones executed.
 """
@@ -59,6 +60,17 @@ web = ROOT / "apps" / "web" / "dist"
 if not (web / "index.html").is_file():
     raise SystemExit("apps/web/dist missing: run `npm --prefix apps/web ci && npm --prefix apps/web run build` first")
 datas += tree(web, "apps/web/dist")
+# MCP runtime (packages/mcpilot-build/build.mjs + scripts/release/fetch-node.py). Release builds set
+# MICRO_REQUIRE_RUNTIME=1 so a bundle can never ship without it; a dev build without it still works with
+# MCPILOT_HOME and a node on PATH.
+import os
+
+for part, probe in (("mcpilot", "apps/server/dist/main.js"), ("node", "LICENSE")):
+    src = ROOT / "runtime" / part
+    if (src / probe).is_file():
+        datas += tree(src, f"runtime/{part}")
+    elif os.environ.get("MICRO_REQUIRE_RUNTIME") == "1":
+        raise SystemExit(f"runtime/{part} missing: build it first (see apps/desktop/build/build-sidecar.sh)")
 
 hidden = collect_submodules("chai_host") + collect_submodules("micro_backend") + ["micro_profile", "contract"]
 hidden += [

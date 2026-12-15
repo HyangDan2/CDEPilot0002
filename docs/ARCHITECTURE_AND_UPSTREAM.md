@@ -46,6 +46,7 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 | `apps/host/chai_host` 15개 파일 (엔진 호스트) | CHAI 웹 UI 전체 (Compact UI는 새로 작성, 계약만 공유) |
 | Deep Agents / LangGraph / MCP 어댑터 (PyPI 고정 버전 의존) | CHAI 문서·벤치마크·평가 하네스 (mock LLM만 시험용으로 파생) |
 | Tauri 셸 사이드카 수명주기 패턴 | CH2AI 서버 제품, Ollama chat 경로 (코드만 유지) |
+| MCPilot0001 stdio/HTTP 서버와 calculator, text-utility 모듈 (rc.3부터, 3.2) | MCPilot0001 대시보드, 문서, 시험, external-reference 모듈 |
 
 ## 2. 시스템 구조
 
@@ -67,6 +68,7 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 
 - **단일 런타임 (AC-04):** 실행 경로는 `chai_host` 하나다. 에이전트 루프·도구 디스패치·컨텍스트 관리는 Deep Agents/LangGraph가 한다. mock LLM과 mock backend는 `tests/fixtures`에만 있고 배포물에 들어가지 않는다.
 - **어댑터 목록 (AC-03):** `micro_backend`(구성·수명주기·게이트웨이), `apps/web`(UI, 이벤트 렌더링), `apps/desktop/src-tauri`(창·사이드카 수명주기). 어느 것도 계획이나 도구 선택을 하지 않는다.
+- **MCP 런타임 (rc.3):** 번들에 MCPilot0001 서버(`runtime/mcpilot`)와 Node.js(`runtime/node`)가 들어 있다. reference-mcp 프로필은 `${MICRO_NODE} ${MCPILOT_HOME}/apps/server/dist/main.js --stdio --no-http`로 실행하고, 두 값은 `micro_backend`가 번들 위치로 채운다(환경변수 > 설정 > `.env` > 번들 순). 사용자는 앱만 실행하면 된다.
 - **실행 형태:** `micro-agent serve`(웹·데스크톱 사이드카·헤드리스 서버), `micro-agent run`(헤드리스 1회 실행), `micro-agent profile`, `micro-agent info`.
 
 ## 3. 업스트림 계보와 패치
@@ -88,6 +90,19 @@ HDAI는 Hard Filter 3개 항목에서 탈락했다. AGPilot0010은 AI Gateway/Pr
 | MA-P05 | agent.py | 프로필 시스템 프롬프트가 있으면 업스트림 BASE_PROMPT 대체 |
 
 패치는 모두 추가형(기존 동작 유지, env 미설정 시 업스트림과 동일)이다.
+
+### 3.2 MCPilot0001 반입 (rc.3)
+
+| 항목 | 값 |
+|---|---|
+| 원본 | `HyangDan2/MCPilot0001` @ `9ba90647319e67d7449a2e151d1a296af944173a` (0.1.0-alpha, WO-MCP-02-CLOSE 동결), MIT |
+| 제품 사본 | `packages/mcpilot` (수정 없음, 44개 파일, blob SHA를 manifest에 고정, 패치 `upstream/patches/mcpilot.patch`는 비어 있음) |
+| 범위 | `apps/server`, `packages/{contracts,sdk,core,platform,transports}`, `examples/{calculator,text-utility}`(+ external-reference 소스는 계보용), manifest 스키마 2개, LICENSE |
+| 빌드 | `packages/mcpilot-build/build.mjs`: esbuild로 서버와 의존성을 `main.js` 한 파일로 묶고, 업스트림 `package-modules.mjs`와 같은 방식으로 모듈 카탈로그를 만든다. npm 의존성은 `packages/mcpilot-build/package-lock.json`에 고정 |
+| Node.js | `scripts/release/fetch-node.py`: v22.24.0 공식 배포본을 받아 고정 SHA-256으로 확인한 뒤 `runtime/node`에 넣는다 |
+| 라이선스 | `runtime/mcpilot/LICENSE`, `THIRD_PARTY_NOTICES.txt`(묶인 npm 78개: MIT, ISC, BSD-3-Clause, BlueOak-1.0.0), `runtime/node/LICENSE` |
+
+MCPilot0001은 엔진이 아니라 MCP 도구 서버다. 에이전트 루프는 그대로 `chai_host` 하나이고(AC-04), MCPilot은 MCP 표준 stdio로만 연결된다.
 
 ### 3.1 업스트림 갱신 절차 (QA-15)
 

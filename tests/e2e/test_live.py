@@ -19,10 +19,10 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, base_env, free_port, sse_events, wait_http
+from conftest import MCPILOT_HOME, ROOT, base_env, free_port, sse_events, wait_http
 
 KEY = os.environ.get("NVIDIA_API_KEY", "").strip()
-MCPILOT = os.environ.get("MCPILOT_HOME", "")
+MCPILOT = MCPILOT_HOME  # explicit MCPILOT_HOME or the bundled runtime/mcpilot
 pytestmark = [pytest.mark.live, pytest.mark.skipif(not KEY, reason="BLOCKED: no live provider key (NVIDIA_API_KEY)")]
 _PROFILE_PROVIDER = __import__("yaml").safe_load((ROOT / "profiles" / "general" / "profile.yaml").read_text(encoding="utf-8"))["provider"]
 EVIDENCE: dict = {"provider": "nvidia", "model": os.environ.get("NVIDIA_MODEL") or _PROFILE_PROVIDER.get("model"),
@@ -109,7 +109,7 @@ def test_live_02_multi_step_tools_success_rate(tmp_path):
 
 
 @pytest.mark.skipif(not (MCPILOT and Path(MCPILOT, "apps/server/dist/main.js").is_file()),
-                    reason="MCPILOT_HOME with a built MCPilot0001 is required")
+                    reason="no built MCPilot0001 (MCPILOT_HOME or runtime/mcpilot)")
 def test_live_03_mcpilot_tool(tmp_path):
     proc, url = start_live(tmp_path, "reference-mcp")
     try:

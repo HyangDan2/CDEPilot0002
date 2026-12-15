@@ -1,6 +1,6 @@
 # Micro Agent 사용 및 커스터마이징 안내서
 
-Micro Agent R1.0 (1.0.0-rc.2, 계약 버전 1.1.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
+Micro Agent R1.0 (1.0.0-rc.3, 계약 버전 1.1.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
 
 ## 1. 배포본 종류
 
@@ -10,7 +10,9 @@ Micro Agent R1.0 (1.0.0-rc.2, 계약 버전 1.1.0) 기준입니다. 이 문서�
 | `MicroAgent-<ver>-windows-x64-headless.zip` | Windows 헤드리스 백엔드와 CLI | Windows 10/11 x64 |
 | `MicroAgent-<ver>-linux-x64-headless.tar.gz` | Linux 헤드리스 백엔드와 CLI | glibc 2.39 이상 x64 |
 | `MicroAgent-<ver>-web.zip` | 웹 UI 정적 파일. 헤드리스 백엔드에 이미 들어 있음 | 정적 웹 서버 또는 백엔드 |
-| `MicroAgent-<ver>-offline.zip` | 폐쇄망 설치용. 소스, 휠 묶음(Linux, Windows), npm 캐시, 웹 빌드 포함 | Python 3.13, Node 22 |
+| `MicroAgent-<ver>-offline.zip` | 폐쇄망 설치용. 소스, 휠 묶음(Linux, Windows), npm 캐시, 웹 빌드, 빌드된 MCPilot0001 포함 | Python 3.13, Node 22 |
+
+Windows 포터블과 헤드리스 번들에는 MCP 도구 서버(MCPilot0001)와 그것을 돌리는 Node.js가 들어 있습니다. 따로 설치할 것이 없습니다.
 | `CHECKSUMS.sha256`, `RELEASE_MANIFEST.json` | 무결성 확인과 빌드 정보 | |
 
 받은 뒤 무결성을 먼저 확인합니다.
@@ -64,6 +66,8 @@ micro-agent serve --host 0.0.0.0       # MICRO_API_TOKEN이 없으면 시작을 
 | `MICRO_PORTABLE=1` | 포터블 모드 강제 |
 | `CHAI_HOST_PORT`, `CHAI_HOST_BIND` | 포트와 바인드 주소 |
 | `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `NVIDIA_MODEL` | 기본 LLM Provider 연결 정보(설정 화면에서도 입력 가능) |
+| `MCPILOT_HOME` | 번들에 든 MCPilot0001 대신 다른 빌드된 MCPilot0001 폴더를 쓸 때만 지정. 실행 파일 옆 `.env`에 적어도 됩니다 |
+| `MICRO_NODE` | 번들 Node.js 대신 쓸 `node` 실행 파일 경로(보통 지정할 필요 없음) |
 
 ## 3. LLM Provider 설정
 
@@ -77,6 +81,8 @@ micro-agent serve --host 0.0.0.0       # MICRO_API_TOKEN이 없으면 시작을 
 
 ## 4. MCP 서버 연결
 
+reference-mcp 프로필은 번들에 든 MCPilot0001 계산기와 텍스트 도구를 바로 씁니다. 설정 화면에서 프로필을 reference-mcp로 바꾸고 앱을 다시 실행하면 됩니다. 다른 MCPilot0001 빌드를 쓰려면 `MCPILOT_HOME`을 환경변수나 실행 파일 옆 `.env`에 적습니다(우선순위: 환경변수 > 설정 화면 > `.env` > 번들).
+
 설정의 MCP 탭에서 서버를 추가하거나 끕니다. 변경은 다음 실행부터 적용되고, 새로고침 버튼으로 도구 목록(Catalogue)을 다시 읽습니다.
 
 - stdio 예: 명령 `node`, 인자 `["/opt/mcpilot0001/apps/server/dist/main.js", "--stdio", "--no-http"]`
@@ -89,7 +95,7 @@ micro-agent serve --host 0.0.0.0       # MICRO_API_TOKEN이 없으면 시작을 
 - **대화**: 스트리밍 답변, 여러 턴 문맥 유지, 여러 도구를 차례로 쓰는 작업. 도구 호출과 결과는 접힌 줄로 표시됩니다.
 - **중지**: 실행 중 중지 버튼을 누르면 즉시 멈추고, 그 턴은 미완료로 표시됩니다. 다음 질문은 정상 진행됩니다.
 - **승인**: 승인이 필요한 도구(예: 파일 쓰기)는 승인 막대가 뜹니다. 승인 대기는 프로그램을 다시 시작해도 남아 있습니다.
-- **첨부**: 텍스트·문서 파일을 첨부하면 에이전트가 읽고 분석합니다.
+- **첨부**: 이미지(png, jpeg, webp, gif)와 텍스트(txt, md, csv, json)를 첨부하면 에이전트가 읽고 분석합니다. 두 참조 프로필 모두 텍스트 첨부를 `read_file`로 읽습니다. PDF와 Word는 받지 않습니다.
 - **산출물(Artifact)**: 에이전트가 만든 파일은 파일 목록에서 내려받을 수 있습니다.
 - **기록**: 대화 목록과 복원. 데이터 폴더에 저장되어 재시작 후에도 유지됩니다.
 - **테마**: 흑백(라이트/다크/시스템), 데스크톱과 모바일 폭 모두 지원.
@@ -128,7 +134,7 @@ my-agent/
 ### 6.2 참조 프로필 두 가지
 
 - **general** (일반 에이전트): 첨부 분석과 파일 생성. 파일 쓰기는 승인 필요. 한국어 UI.
-- **reference-mcp** (도메인 MCP 에이전트): MCPilot0001의 계산기와 텍스트 도구만 사용. 설정 잠금, 영어 UI. 실행 전에 `MCPILOT_HOME`을 빌드된 MCPilot0001 경로로 지정합니다.
+- **reference-mcp** (도메인 MCP 에이전트): MCPilot0001의 계산기와 텍스트 도구, 첨부 읽기(`read_file`)만 사용. 설정 잠금, 영어 UI. MCPilot0001과 Node.js가 번들에 들어 있어 따로 준비할 것이 없습니다.
 
 ### 6.3 새 도메인 제품을 만드는 순서
 
@@ -150,7 +156,7 @@ my-agent/
 ## 7. 폐쇄망 설치 (offline bundle)
 
 1. 인터넷이 되는 곳에서 `MicroAgent-<ver>-offline.zip`과 `CHECKSUMS.sha256`을 받아 해시를 확인한 뒤 반입합니다.
-2. 대상 장비에 Python 3.13과 Node 22를 준비합니다.
+2. 대상 장비에 Python 3.13과 Node 22를 준비합니다. Node 22는 reference-mcp의 MCP 도구(빌드된 MCPilot0001이 `source/runtime/mcpilot`에 들어 있음)와 웹 UI 재빌드에 쓰입니다.
 3. 압축을 풀고 `source` 폴더에서 가상환경을 만든 뒤 백엔드 의존성을 설치합니다.
    - Linux: `pip install --no-index --find-links ../wheelhouse/manylinux_x86_64 -r apps/backend/requirements.txt`
    - Windows: `pip install --no-index --find-links ..\wheelhouse\win_amd64 -r apps\backend\requirements.txt`
@@ -165,7 +171,8 @@ my-agent/
 | 증상 | 확인할 것 |
 |---|---|
 | 답이 오지 않고 Provider 오류 | Base URL, 모델 이름, 키. `micro-agent run "hello"`로 CLI에서 재현 |
-| MCP 도구가 안 보임 | MCP 탭의 서버 상태, 새로고침, 프로필 `tools.allow`에 `<서버>_*`가 있는지 |
+| MCP 도구가 안 보임 | MCP 탭의 서버 상태, 새로고침, 프로필 `tools.allow`에 `<서버>_*`가 있는지. "mcp server ... skipped" 경고가 뜨면 `MCPILOT_HOME`이나 `MICRO_NODE`가 가리키는 경로 확인(지정하지 않으면 번들 것을 씀) |
+| 데스크톱에서 프로필을 바꿨는데 그대로 | 선택은 저장됐습니다. 앱을 완전히 종료했다가 다시 실행하면 적용됩니다 |
 | "허용되지 않은 도구" 오류 | 프로필 `tools.allow`에 그 도구를 추가 |
 | 설정 저장이 403 | 프로필이 `allow_settings_edit: false`. 다른 프로필로 실행 |
 | 프로필이 시작되지 않음 | `micro-agent profile validate`의 오류 메시지 |

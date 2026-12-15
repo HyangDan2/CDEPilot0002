@@ -8,9 +8,9 @@ import sys
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, base_env, sse_events, start_real
+from conftest import MCPILOT_HOME, ROOT, base_env, sse_events, start_real
 
-MCPILOT = os.environ.get("MCPILOT_HOME", "")
+MCPILOT = MCPILOT_HOME
 
 
 def stop(b):
@@ -155,3 +155,46 @@ def test_settings_and_env_win_over_profile_provider_defaults(tmp_path):
     assert _probe(tmp_path / "s", settings_env={"NVIDIA_MODEL": "from-settings"})["model"] == "from-settings"
     assert _probe(tmp_path / "e", extra_env={"NVIDIA_MODEL": "from-env"},
                   settings_env={"NVIDIA_MODEL": "from-settings"})["model"] == "from-env"
+
+
+_MCP_PROBE = """
+import json, sys
+from micro_backend.app import configure
+ctx = configure("reference-mcp", sys.argv[1])
+print(json.dumps({"servers": json.loads(ctx["env"]["CHAI_MCP_SERVERS"] or "{}"), "warnings": ctx["profile"].warnings}))
+"""
+
+
+def _mcp_probe(tmp_path, extra_env=None, dotenv=None):
+    import json as _json
+
+    data = tmp_path / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    if dotenv is not None:
+        (data / ".env").write_text(dotenv, encoding="utf-8")
+    env = {**base_env(tmp_path), "MCPILOT_HOME": "", **(extra_env or {})}
+    out = subprocess.run([sys.executable, "-c", _MCP_PROBE, str(data)], env=env, cwd=str(ROOT),
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    return _json.loads(out.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.skipif(not (ROOT / "runtime/mcpilot/apps/server/dist/main.js").is_file(),
+                    reason="bundled runtime/mcpilot not built (node packages/mcpilot-build/build.mjs runtime/mcpilot)")
+def test_reference_mcp_uses_bundled_runtime_without_mcpilot_home(tmp_path):
+    """UAT-06: running the app is enough; no MCPILOT_HOME and no separate MCPilot0001 build."""
+    r = _mcp_probe(tmp_path)
+    assert r["warnings"] == [] and "mcpilot" in r["servers"], r
+    srv = r["servers"]["mcpilot"]
+    assert Path(srv["args"][0]) == ROOT / "runtime/mcpilot/apps/server/dist/main.js"
+    assert Path(srv["command"]).name.startswith("node")
+
+
+def test_mcpilot_home_from_dotenv_wins_over_bundled_runtime(tmp_path):
+    r = _mcp_probe(tmp_path, {"MICRO_NODE": "/opt/node/bin/node"}, dotenv="MCPILOT_HOME=/opt/other-mcpilot\n")
+    srv = r["servers"]["mcpilot"]
+    assert srv["command"] == "/opt/node/bin/node"
+    assert srv["args"][0] == "/opt/other-mcpilot/apps/server/dist/main.js"
+    assert _mcp_probe(tmp_path / "env", {"MCPILOT_HOME": "/opt/env-mcpilot", "MICRO_NODE": "/n"},
+                      dotenv="MCPILOT_HOME=/opt/other-mcpilot\n")["servers"]["mcpilot"]["args"][0] \
+        == "/opt/env-mcpilot/apps/server/dist/main.js"

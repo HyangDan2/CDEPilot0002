@@ -31,6 +31,8 @@ README_PORTABLE = """Micro Agent {v} (Windows x64, portable)
 3. Open Settings (gear icon) and enter the model provider's address, model and API key.
    Nothing is sent anywhere until you do.
 
+MCP tools (profile reference-mcp) run on the MCPilot0001 server and Node.js inside this folder; nothing
+else to install. Switching profiles in Settings applies after you quit and reopen the app.
 Requirements: Windows 10/11 x64 with the Microsoft Edge WebView2 runtime (built into Windows 11).
 Headless use: sidecar\\micro-agent\\micro-agent.exe --help
 """

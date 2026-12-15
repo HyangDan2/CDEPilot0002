@@ -20,7 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packages" / "agent-contract"))
 sys.path.insert(0, str(ROOT / "packages" / "profile-manager"))
 sys.path.insert(0, str(ROOT / "apps" / "backend"))
-MCPILOT_HOME = os.environ.get("MCPILOT_HOME", "")
+# A built MCPilot0001: MCPILOT_HOME, or the runtime the release bundles ship
+# (`node packages/mcpilot-build/build.mjs runtime/mcpilot`).
+BUNDLED_MCPILOT = ROOT / "runtime" / "mcpilot"
+MCPILOT_HOME = os.environ.get("MCPILOT_HOME", "") or (
+    str(BUNDLED_MCPILOT) if (BUNDLED_MCPILOT / "apps" / "server" / "dist" / "main.js").is_file() else "")
 
 
 def free_port() -> int:

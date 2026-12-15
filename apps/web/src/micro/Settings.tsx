@@ -6,7 +6,7 @@
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { isDesktop, restartBackend } from "../chai/desktop";
+import { isDesktop } from "../chai/desktop";
 import {
   envFromForm,
   formFromView,
@@ -199,11 +199,8 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
     try {
       const r = await selectProfile(id);
       if (!r.restart_required) return;
-      if (isDesktop()) {
-        await restartBackend();
-        location.reload();
-        return;
-      }
+      // The selection is already saved. The desktop shell only lets its recovery page restart the backend
+      // (upstream IPC origin rule), so the switch applies on the next app start.
       setPending(r.selected);
     } catch (e) {
       setError((e as Error).message);
@@ -215,7 +212,9 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
       {error ? <p className="err">{error}</p> : null}
       {pending ? (
         <p className="note" data-testid="profile-restart">
-          {t("다음 시작부터 '{id}' 프로필을 씁니다. 서버를 다시 시작하면 적용됩니다.", { id: pending })}
+          {isDesktop()
+            ? t("다음 시작부터 '{id}' 프로필을 씁니다. 앱을 종료했다가 다시 실행하면 적용됩니다.", { id: pending })
+            : t("다음 시작부터 '{id}' 프로필을 씁니다. 서버를 다시 시작하면 적용됩니다.", { id: pending })}
         </p>
       ) : null}
       {warnings.map((w) => (
