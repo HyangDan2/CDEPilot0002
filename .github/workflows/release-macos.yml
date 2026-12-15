@@ -16,6 +16,11 @@ on:
         description: "Draft release tag"
         type: string
         default: "v1.0.0-rc.4"
+      arch:
+        description: "Which macOS build (both, arm64, x64)"
+        type: choice
+        options: [both, arm64, x64]
+        default: both
 permissions:
   contents: read
 env:
@@ -27,10 +32,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # macos-15 arm64 hosted capacity kept cancelling this job ("not acquired by Runner"); macos-14 is arm64 too.
-          - { runner: macos-14, arch: arm64, node: darwin-arm64 }
-          - { runner: macos-15-intel, arch: x64, node: darwin-x64 }
+        # arm64 hosted runners were short on capacity on 2026-12-15 (jobs cancelled as "not acquired by Runner"),
+        # so a dispatch can rebuild one arch alone. Called from release-rc.yml (no inputs) it builds both.
+        include: >-
+          ${{ fromJSON(inputs.arch == 'arm64' && '[{"runner":"macos-latest","arch":"arm64","node":"darwin-arm64"}]'
+          || inputs.arch == 'x64' && '[{"runner":"macos-15-intel","arch":"x64","node":"darwin-x64"}]'
+          || '[{"runner":"macos-latest","arch":"arm64","node":"darwin-arm64"},{"runner":"macos-15-intel","arch":"x64","node":"darwin-x64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
