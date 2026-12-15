@@ -10,6 +10,8 @@ S="$(mktemp -d)/$NAME"
 mkdir -p "$S/source" "$S/wheelhouse/manylinux_x86_64" "$S/npm-cache" "$S/web"
 git -C "$R" archive HEAD | tar -x -C "$S/source"
 cp -R "$R/apps/web/dist/." "$S/web/"
+# Prebuilt MCPilot0001 server (platform independent JavaScript), so MCP works without rebuilding it.
+[ -f "$R/runtime/mcpilot/apps/server/dist/main.js" ] && mkdir -p "$S/source/runtime" && cp -R "$R/runtime/mcpilot" "$S/source/runtime/mcpilot"
 python -m pip download -q -r "$R/apps/backend/requirements.txt" "pyinstaller==6.16.0" -d "$S/wheelhouse/manylinux_x86_64" \
   --only-binary=:all: --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux_2_28_x86_64 \
   --python-version 3.13
@@ -19,7 +21,9 @@ done
 cat > "$S/INSTALL-OFFLINE.md" <<DOC
 # Micro Agent $V offline install
 
-Nothing below needs internet access. Python 3.13 and (for rebuilding the UI) Node 22 must already be installed.
+Nothing below needs internet access. Python 3.13 must already be installed. Node 22 is needed for the
+MCP tools of the reference-mcp profile (the prebuilt MCPilot0001 server is in source/runtime/mcpilot) and for
+rebuilding the UI. The ready-made binaries below carry their own Node.js.
 
 ## Run from source (Linux / Windows)
 

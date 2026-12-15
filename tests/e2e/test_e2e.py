@@ -3,7 +3,7 @@
 Deterministic runtime checks only: the LLM is the scripted mock (tests/fixtures/mock_llm.py), so these
 prove the runtime paths (streaming, tool dispatch, MCP, persistence, cancel, recovery, permissions),
 NOT the model's judgement. Live judgement / multi-step success rate is tests/e2e/test_live.py (BLOCKED
-without a provider key). MCP scenarios need a built MCPilot0001 in MCPILOT_HOME.
+without a provider key). MCP scenarios need a built MCPilot0001 (MCPILOT_HOME, or the bundled runtime/mcpilot).
 """
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import free_port, sse_events, start_real, wait_http
+from conftest import MCPILOT_HOME, free_port, sse_events, start_real, wait_http
 
-MCPILOT = os.environ.get("MCPILOT_HOME", "")
+MCPILOT = MCPILOT_HOME
 HAS_MCPILOT = bool(MCPILOT and Path(MCPILOT, "apps/server/dist/main.js").is_file())
 needs_mcpilot = pytest.mark.skipif(not HAS_MCPILOT, reason="MCPILOT_HOME with a built MCPilot0001 is required")
 

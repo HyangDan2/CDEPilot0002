@@ -39,6 +39,18 @@ def main(bundle: str, out: str) -> int:
         r = subprocess.run([str(exe), "profile", "list"], env=env, capture_output=True, text=True, timeout=60)
         ids = [p["id"] for p in json.loads(r.stdout)] if r.returncode == 0 else []
         checks["reference_profiles"] = {"pass": {"general", "reference-mcp"} <= set(ids), "detail": ",".join(ids)}
+        # UAT-06: reference-mcp works from the bundle alone: no MCPILOT_HOME, no Node.js on PATH.
+        no_node = os.pathsep.join(d for d in env.get("PATH", "").split(os.pathsep)
+                                  if d and not any((Path(d) / n).is_file() for n in ("node", "node.exe")))
+        mcp_env = {**{k: v for k, v in env.items() if k not in ("MCPILOT_HOME", "MICRO_NODE")}, "PATH": no_node}
+        r = subprocess.run([str(exe), "run", 'CALL mcpilot_calculator_percentage {"value": 1250, "rate": 18}',
+                            "--profile", "reference-mcp", "--json"], env=mcp_env, capture_output=True, text=True,
+                           timeout=180)
+        results = [json.loads(x) for x in r.stdout.splitlines() if x.startswith("{") and '"tool.result"' in x]
+        checks["bundled_mcpilot_tool_call"] = {
+            "pass": r.returncode == 0 and any(e.get("status") == "success" and "225" in e.get("content_head", "")
+                                              for e in results),
+            "detail": (json.dumps(results[-1]) if results else (r.stdout + r.stderr)[-400:])}
         r = subprocess.run([str(exe), "info"], env=env, capture_output=True, text=True, timeout=60)
         checks["info"] = {"pass": r.returncode == 0 and "CHAI" in r.stdout, "detail": r.stdout[:200]}
     finally:

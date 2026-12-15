@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MCPilot Module Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "moduleId",
+    "name",
+    "version",
+    "compatibility",
+    "entryPoint",
+    "artifact",
+    "dependencies",
+    "requestedCapabilities",
+    "configurationSchema",
+    "defaultLimits",
+    "sourceRevision",
+    "license"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1"
+    },
+    "moduleId": {
+      "$ref": "#/$defs/moduleId"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "version": {
+      "$ref": "#/$defs/version"
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sdkRange",
+        "runtimeRange",
+        "nodeRange"
+      ],
+      "properties": {
+        "sdkRange": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "runtimeRange": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "nodeRange": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "entryPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "export"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "export": {
+          "enum": [
+            "default",
+            "createModule"
+          ]
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "format",
+        "sha256"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9@][A-Za-z0-9@._/-]*$"
+        },
+        "format": {
+          "enum": [
+            "tar-gzip",
+            "indexed-directory"
+          ]
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modules",
+        "bundledPackages"
+      ],
+      "properties": {
+        "modules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pin"
+          },
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "bundledPackages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 214
+              },
+              "version": {
+                "$ref": "#/$defs/version"
+              }
+            }
+          },
+          "maxItems": 1024,
+          "uniqueItems": true
+        }
+      }
+    },
+    "requestedCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeBuiltins",
+        "permissions"
+      ],
+      "properties": {
+        "nodeBuiltins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^node:[a-z0-9_/]+$"
+          },
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "filesystem-read",
+              "filesystem-write",
+              "network-client",
+              "subprocess",
+              "secret-references"
+            ]
+          },
+          "maxItems": 5,
+          "uniqueItems": true
+        }
+      }
+    },
+    "configurationSchema": {
+      "type": "object",
+      "required": [
+        "type",
+        "additionalProperties"
+      ],
+      "properties": {
+        "type": {
+          "const": "object"
+        },
+        "additionalProperties": {
+          "const": false
+        }
+      }
+    },
+    "defaultLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "toolTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        }
+      }
+    },
+    "sourceRevision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spdxExpression",
+        "file"
+      ],
+      "properties": {
+        "spdxExpression": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "file": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "playground": {
+      "enum": [
+        "disabled",
+        "stateless"
+      ]
+    }
+  },
+  "$defs": {
+    "moduleId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^(?!catalog$)[a-z0-9][a-z0-9_-]{1,31}$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "sha256": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "moduleId",
+        "version",
+        "artifactSha256"
+      ],
+      "properties": {
+        "moduleId": {
+          "$ref": "#/$defs/moduleId"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "artifactSha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^(?:(?!\\.{1,2}/)[A-Za-z0-9._-]+/)*(?!\\.{1,2}$)[A-Za-z0-9._-]+$"
+    }
+  }
+}

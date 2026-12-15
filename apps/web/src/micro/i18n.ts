@@ -62,6 +62,8 @@ const EN: Record<string, string> = {
   "저장": "Save",
   "다음 시작부터 '{id}' 프로필을 씁니다. 서버를 다시 시작하면 적용됩니다.":
     "'{id}' is used from the next start. Restart the server to apply it.",
+  "다음 시작부터 '{id}' 프로필을 씁니다. 앱을 종료했다가 다시 실행하면 적용됩니다.":
+    "'{id}' is used from the next start. Quit and reopen the app to apply it.",
   "가져온 프로필": "imported",
   "기본 제공": "bundled",
   "오류": "error",

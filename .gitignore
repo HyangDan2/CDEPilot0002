@@ -19,3 +19,4 @@ apps/desktop/src-tauri/web/
 apps/desktop/src-tauri/gen/
 .release/
 !upstream/pristine/**/dist/
+/runtime/

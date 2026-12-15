@@ -161,6 +161,8 @@ def tool_policy(profile: Profile) -> tuple[list[str], list[str]]:
         allow = ["write_todos", "calc", "word_count"]
         if mods.get("artifacts") or mods.get("workspace"):
             allow += FS_READ + FS_WRITE
+        elif mods.get("attachments"):
+            allow += ["read_file"]
         if mods.get("workspace"):
             allow += FS_DELETE
         allow += [f"{s}_*" for s in servers]
@@ -170,7 +172,10 @@ def tool_policy(profile: Profile) -> tuple[list[str], list[str]]:
     if not mods.get("memory"):
         deny.append("recall")
     if not (mods.get("artifacts") or mods.get("workspace")):
-        deny += FS_READ + FS_WRITE + FS_DELETE
+        # Text attachments land in /uploads/ of the agent state and are read with read_file. Without the
+        # workspace module the backend is graph state only, so read_file cannot reach the disk.
+        reads = [t for t in FS_READ if t != "read_file"] if mods.get("attachments") else FS_READ
+        deny += reads + FS_WRITE + FS_DELETE
     if not mods.get("mcp"):
         # tools of any MCP server (even one added at runtime) stay hidden when the module is off
         allow = [p for p in allow if p.rstrip("*").rstrip("_") in BUILTIN or "*" not in p]
@@ -222,8 +227,12 @@ def mcp_servers(profile: Profile, environ: dict) -> dict:
     return out
 
 
-def to_env(profile: Profile, data_dir: str | Path, environ: dict | None = None) -> dict[str, str]:
-    """Compile the profile into upstream engine configuration (env). Explicit user env wins for provider."""
+def to_env(profile: Profile, data_dir: str | Path, environ: dict | None = None,
+           subst: dict | None = None) -> dict[str, str]:
+    """Compile the profile into upstream engine configuration (env). Explicit user env wins for provider.
+
+    subst holds the values for ${VAR} in MCP server fields (defaults to environ).
+    """
     environ = dict(os.environ if environ is None else environ)
     d = profile.data
     env: dict[str, str] = {"MICRO_PROFILE": profile.id}
@@ -253,7 +262,7 @@ def to_env(profile: Profile, data_dir: str | Path, environ: dict | None = None) 
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(prompt, encoding="utf-8")
         env["MICRO_SYSTEM_PROMPT_FILE"] = str(out)
-    servers = mcp_servers(profile, environ)
+    servers = mcp_servers(profile, environ if subst is None else subst)
     env["CHAI_MCP_SERVERS"] = json.dumps(servers) if servers else ""
     prov = d.get("provider") or {}
     if prov.get("name") and not environ.get("CHAI_PROVIDER"):

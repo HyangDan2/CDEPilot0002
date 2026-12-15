@@ -352,6 +352,285 @@
           ]
         }
       }
+    },
+    {
+      "name": "mcp-server/mcpilot",
+      "source_repository": "HyangDan2/MCPilot0001",
+      "source_branch": "beta",
+      "source_commit_sha": "9ba90647319e67d7449a2e151d1a296af944173a",
+      "source_version": "0.1.0-alpha (WO-MCP-02-CLOSE freeze)",
+      "license": "MIT (packages/mcpilot/LICENSE); bundled npm dependencies listed in runtime THIRD_PARTY_NOTICES.txt",
+      "import_method": "vendored source (unmodified subset: stdio/HTTP server, its packages, calculator and text-utility modules), built at release time by packages/mcpilot-build/build.mjs",
+      "upstream_path": ".",
+      "pristine_path": "packages/mcpilot",
+      "local_path": "packages/mcpilot",
+      "patch_file": "upstream/patches/mcpilot.patch",
+      "source_file_mapping": {
+        "LICENSE": {
+          "upstream_path": "LICENSE",
+          "upstream_blob_sha": "910cbf7dc184bfb355d2275ff5fb3c191b9de912",
+          "status": "unmodified",
+          "patches": []
+        },
+        "apps/server/package.json": {
+          "upstream_path": "apps/server/package.json",
+          "upstream_blob_sha": "318ef3e88eda7bd5f8c0db5da359a4146a3faf6f",
+          "status": "unmodified",
+          "patches": []
+        },
+        "apps/server/src/main.ts": {
+          "upstream_path": "apps/server/src/main.ts",
+          "upstream_blob_sha": "7b0a59b7ee6f88cf5c0c2ccd40a9a94c7806a6eb",
+          "status": "unmodified",
+          "patches": []
+        },
+        "docs/wo-mcp-02/COMPOSITION_MANIFEST_SCHEMA.json": {
+          "upstream_path": "docs/wo-mcp-02/COMPOSITION_MANIFEST_SCHEMA.json",
+          "upstream_blob_sha": "c3087f4d549608c004348ca580c34525361ea8e9",
+          "status": "unmodified",
+          "patches": []
+        },
+        "docs/wo-mcp-02/MODULE_MANIFEST_SCHEMA.json": {
+          "upstream_path": "docs/wo-mcp-02/MODULE_MANIFEST_SCHEMA.json",
+          "upstream_blob_sha": "b18a8dc74221b64c7fcd96c2726a04cadcd35455",
+          "status": "unmodified",
+          "patches": []
+        },
+        "examples/calculator/package.json": {
+          "upstream_path": "examples/calculator/package.json",
+          "upstream_blob_sha": "f85609411e9dcabff70ed1544cb6bdcd925e6010",
+          "status": "unmodified",
+          "patches": []
+        },
+        "examples/calculator/src/index.ts": {
+          "upstream_path": "examples/calculator/src/index.ts",
+          "upstream_blob_sha": "fcfa01fd9c4878a60970631fe768f8546152ab71",
+          "status": "unmodified",
+          "patches": []
+        },
+        "examples/external-reference/package.json": {
+          "upstream_path": "examples/external-reference/package.json",
+          "upstream_blob_sha": "7d5c75c82aa623df6e1d50d508ea52fe52442cc2",
+          "status": "unmodified",
+          "patches": []
+        },
+        "examples/external-reference/src/index.ts": {
+          "upstream_path": "examples/external-reference/src/index.ts",
+          "upstream_blob_sha": "99514f62927307e94566506974f9c6c317eb14fe",
+          "status": "unmodified",
+          "patches": []
+        },
+        "examples/text-utility/package.json": {
+          "upstream_path": "examples/text-utility/package.json",
+          "upstream_blob_sha": "87d62fd16f547bc738a315a1637fd8579a44c816",
+          "status": "unmodified",
+          "patches": []
+        },
+        "examples/text-utility/src/index.ts": {
+          "upstream_path": "examples/text-utility/src/index.ts",
+          "upstream_blob_sha": "ccb652ce4d6d7bc7a774f19fccf064a396ae25ed",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/contracts/package.json": {
+          "upstream_path": "packages/contracts/package.json",
+          "upstream_blob_sha": "bc3c46c91370df5ffbe6252e414f404ed5b0c16d",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/contracts/src/index.ts": {
+          "upstream_path": "packages/contracts/src/index.ts",
+          "upstream_blob_sha": "b2fd59aa3ea5b850733c4946f45dd18fc77eb2ad",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/package.json": {
+          "upstream_path": "packages/core/package.json",
+          "upstream_blob_sha": "30ba45dca9657c7c1967031270a26b1b73ae95ff",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/canonical.ts": {
+          "upstream_path": "packages/core/src/canonical.ts",
+          "upstream_blob_sha": "886a72496671d401ea968782bfc666b214c2c83f",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/config.ts": {
+          "upstream_path": "packages/core/src/config.ts",
+          "upstream_blob_sha": "bd0bbcad9d31d74c5ea5b5a08a29cece60f83b70",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/errors.ts": {
+          "upstream_path": "packages/core/src/errors.ts",
+          "upstream_blob_sha": "2d181190c69f9d36258907575caa2cbadb6514bc",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/harness.ts": {
+          "upstream_path": "packages/core/src/harness.ts",
+          "upstream_blob_sha": "93a2defd42d29ae947787247fb87de3cb565bcda",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/index.ts": {
+          "upstream_path": "packages/core/src/index.ts",
+          "upstream_blob_sha": "54ad3e389dd74d3c88d66191eca2d964793004b4",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/log-buffer.ts": {
+          "upstream_path": "packages/core/src/log-buffer.ts",
+          "upstream_blob_sha": "4ff42e1b060e8fcd98d23715b7b61593a795ad8d",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/logging.ts": {
+          "upstream_path": "packages/core/src/logging.ts",
+          "upstream_blob_sha": "ca0efa825e3ef690c1b5995fec8021521618b1ba",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/protocol-host.ts": {
+          "upstream_path": "packages/core/src/protocol-host.ts",
+          "upstream_blob_sha": "ea0b5d63ec0cbbb1f8db85415372d111f8841697",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/redact.ts": {
+          "upstream_path": "packages/core/src/redact.ts",
+          "upstream_blob_sha": "d4b8c4166b70404ee9502654e667cf855543331c",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/runtime.ts": {
+          "upstream_path": "packages/core/src/runtime.ts",
+          "upstream_blob_sha": "38062c1051a0f3d4a2b59bafef08727d44e166b7",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/schema-store.ts": {
+          "upstream_path": "packages/core/src/schema-store.ts",
+          "upstream_blob_sha": "4b4e24126e32447d3a3430eebe8958cd58bf36a8",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/session-manager.ts": {
+          "upstream_path": "packages/core/src/session-manager.ts",
+          "upstream_blob_sha": "0f677282b35959452a08d2c59c313c331c6d3540",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/core/src/tool-registry.ts": {
+          "upstream_path": "packages/core/src/tool-registry.ts",
+          "upstream_blob_sha": "9c226759ce547c385cfdcdd71294930ecb12f8ec",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/platform/package.json": {
+          "upstream_path": "packages/platform/package.json",
+          "upstream_blob_sha": "7b33060afa8597d9ed87fd8ba1a4c2127f6c3a7d",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/platform/src/contracts.ts": {
+          "upstream_path": "packages/platform/src/contracts.ts",
+          "upstream_blob_sha": "4700c69a922601d356a8e8c07c89e7d3a18bca25",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/platform/src/index.ts": {
+          "upstream_path": "packages/platform/src/index.ts",
+          "upstream_blob_sha": "8d22c80d3d94ab187ea14dc1d1bd8b22cb1c5cda",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/platform/src/loader.ts": {
+          "upstream_path": "packages/platform/src/loader.ts",
+          "upstream_blob_sha": "b1a4f780dda4493616be1a7ab3310332c69ff71b",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/platform/src/manager.ts": {
+          "upstream_path": "packages/platform/src/manager.ts",
+          "upstream_blob_sha": "94a214617728b4ba382ac33f88166949558c8f07",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/sdk/package.json": {
+          "upstream_path": "packages/sdk/package.json",
+          "upstream_blob_sha": "0ac03a8555194e2467145f08042d237d82d10788",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/sdk/src/define.ts": {
+          "upstream_path": "packages/sdk/src/define.ts",
+          "upstream_blob_sha": "016c069262967f73cb90936055ecf62f6e6a016e",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/sdk/src/index.ts": {
+          "upstream_path": "packages/sdk/src/index.ts",
+          "upstream_blob_sha": "2cf943229a0d43bdbb42b85c039fa6b943f68b80",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/sdk/src/testing.ts": {
+          "upstream_path": "packages/sdk/src/testing.ts",
+          "upstream_blob_sha": "c5ffda986d1ee475c1bc1b16f002d3d872f8d473",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/sdk/src/types.ts": {
+          "upstream_path": "packages/sdk/src/types.ts",
+          "upstream_blob_sha": "c33d5a312d973a782753c4fefd919c503b6c9ea4",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/sdk/src/zod.ts": {
+          "upstream_path": "packages/sdk/src/zod.ts",
+          "upstream_blob_sha": "50051abe13238e633b899c3bb038f6df9ee982ac",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/transports/package.json": {
+          "upstream_path": "packages/transports/package.json",
+          "upstream_blob_sha": "0f7413de0526b1a775e5a04b4c97a54940ed4b8c",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/transports/src/http.ts": {
+          "upstream_path": "packages/transports/src/http.ts",
+          "upstream_blob_sha": "b3bbd40ea1ee389d2fdb1ae9c608fdb0ad3ac812",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/transports/src/index.ts": {
+          "upstream_path": "packages/transports/src/index.ts",
+          "upstream_blob_sha": "24ad067d78eb4722b9ab94b5740adc9493758037",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/transports/src/management.ts": {
+          "upstream_path": "packages/transports/src/management.ts",
+          "upstream_blob_sha": "ac0ec6198f4c024619d3601a9435b3f82af0b8a8",
+          "status": "unmodified",
+          "patches": []
+        },
+        "packages/transports/src/stdio.ts": {
+          "upstream_path": "packages/transports/src/stdio.ts",
+          "upstream_blob_sha": "9dfa2d565cc76c7944d886889fdb4f470213d982",
+          "status": "unmodified",
+          "patches": []
+        },
+        "scripts/package-modules.mjs": {
+          "upstream_path": "scripts/package-modules.mjs",
+          "upstream_blob_sha": "49c1df7111fd65a8ab41815ab658cae50e203526",
+          "status": "unmodified",
+          "patches": []
+        }
+      }
     }
   ],
   "package_dependencies": {
@@ -418,7 +697,7 @@
       "id": "MW-P03",
       "module": "web-package",
       "file": "package.json, package-lock.json",
-      "purpose": "package name @cdepilot/micro-agent-web and version 1.0.0-rc.2"
+      "purpose": "package name @cdepilot/micro-agent-web and version 1.0.0-rc.3"
     },
     {
       "id": "MW-P04",

@@ -59,3 +59,26 @@ def profiles_dirs(data: Path) -> list[Path]:
     extra = os.environ.get("MICRO_PROFILE_DIR", "").strip()
     out = [Path(extra).expanduser()] if extra else []
     return out + [user, resources_root() / "profiles"]
+
+
+def bundled_runtime() -> dict[str, str]:
+    """MCP runtime shipped with the product: MICRO_NODE (Node.js) and MCPILOT_HOME (built MCPilot0001).
+
+    Release bundles carry runtime/node and runtime/mcpilot next to the other resources; a dev checkout gets
+    them from `node packages/mcpilot-build/build.mjs runtime/mcpilot`. Without a bundled Node, a `node` on
+    PATH is used. These are defaults only: environment variables, Settings and .env values win.
+    """
+    root = resources_root() / "runtime"
+    out: dict[str, str] = {}
+    node = root / "node" / ("node.exe" if sys.platform == "win32" else "node")
+    if node.is_file():
+        out["MICRO_NODE"] = str(node)
+    else:
+        import shutil
+
+        found = shutil.which("node")
+        if found:
+            out["MICRO_NODE"] = found
+    if (root / "mcpilot" / "apps" / "server" / "dist" / "main.js").is_file():
+        out["MCPILOT_HOME"] = str(root / "mcpilot")
+    return out
