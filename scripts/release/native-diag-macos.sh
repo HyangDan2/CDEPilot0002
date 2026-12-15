@@ -74,8 +74,8 @@ launch() {  # $1 scenario, rest: extra env assignments
   say "[$name tree] $(tree "$SHELL_PID" | tr '\n' ' ')"
 }
 
-probe() {  # $1 scenario, $2 message (optional)
-  local name="$1" msg="${2:-}"
+probe() {  # $1 scenario, $2 message (optional), $3 --mcp-off for the general profile
+  local name="$1" msg="${2:-}" verdict_arg="${3:-${2:-}}"
   [ -n "$PORT" ] || { say "[$name probe] skipped: no sidecar port"; return; }
   # Settle the MCP probe started at boot before reading /v1/mcp.
   for _ in $(seq 1 30); do
@@ -89,7 +89,7 @@ probe() {  # $1 scenario, $2 message (optional)
   fi
   # Verdict from the probe's own JSON: MCP probed before any chat; with a message, a real
   # mcpilot_calculator_percentage call whose tool result carries 225 (an answer alone does not count).
-  python3 "$R/scripts/release/macos_verdict.py" "$OUT/$name-direct.json" "$msg" | tee -a "$SUMMARY"
+  python3 "$R/scripts/release/macos_verdict.py" "$OUT/$name-direct.json" "$verdict_arg" | tee -a "$SUMMARY"
   [ "${PIPESTATUS[0]}" = 0 ] || FAIL=1
 }
 
@@ -117,7 +117,7 @@ quit_app() {  # $1 scenario, $2 applescript|sigterm
 }
 
 launch m1-fresh
-probe m1-fresh
+probe m1-fresh "" --mcp-off
 [ -n "$PORT" ] && say "[m1-fresh select reference-mcp] $(curl -fsS -X POST -H 'content-type: application/json' -d '{"id":"reference-mcp"}' "http://127.0.0.1:$PORT/v1/profile/select" | cut -c1-300)"
 quit_app m1-fresh applescript
 
