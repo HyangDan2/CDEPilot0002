@@ -1,6 +1,6 @@
 {
-  "bundle": "MicroAgent-1.0.0-rc.1-offline.zip",
-  "sha256": "332d0f0811d0d6a9864feff846da90d3b9d18896f0dab49a0bfea361a11618ff",
+  "bundle": "MicroAgent-1.0.0-rc.2-offline.zip",
+  "sha256": "409742a3ba38ed472b353651e17d26f496e675eef598a6842a8b3a61acfa00f4",
   "checks": {
     "network_isolated": {
       "pass": true,
@@ -29,5 +29,5 @@
   },
   "passed": true,
   "note": "scripted mock provider on loopback; not a live provider",
-  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset verify-offline.json"
 }

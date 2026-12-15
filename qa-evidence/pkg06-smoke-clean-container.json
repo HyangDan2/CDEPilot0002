@@ -11,7 +11,7 @@
     },
     "tool_call_run": {
       "pass": true,
-      "detail": "tpx2 HTTP Request: POST http://127.0.0.1:59299/v1/chat/completions \"HTTP/1.1 200 OK\"\nRESULT: words=3 chars=5 sentences=1thread: bcc42913043a4c389c639a3177ea26bb"
+      "detail": "tpx2 HTTP Request: POST http://127.0.0.1:36903/v1/chat/completions \"HTTP/1.1 200 OK\"\nRESULT: words=3 chars=5 sentences=1thread: e4e5a25c82264773932a562817afe809"
     },
     "serve_healthz": {
       "pass": true,
@@ -20,5 +20,5 @@
   },
   "passed": true,
   "note": "scripted mock provider on the host loopback; not a live provider",
-  "source": "release-rc run 49360466285 (beta e6c7fc7), extracted from the job log"
+  "source": "release-rc run 49435173266 (beta 470363a, 1.0.0-rc.2), Draft v1.0.0-rc.2 asset smoke-clean-container.json"
 }
