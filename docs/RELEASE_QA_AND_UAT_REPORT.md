@@ -1,8 +1,10 @@
 # Micro Agent R1.0 릴리스 QA 및 UAT 보고서
 
-WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.1 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`)
+WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.2 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`)
 
-**최종 상태: BLOCKED.** 실제 LLM Provider로 하는 필수 Live 검증(Gate 02, QA-03)이 키가 없어 실행되지 않았습니다. 이를 뺀 엔지니어링 게이트는 모두 통과했고, Release Candidate 번들은 만들어져 Draft Release에 올라가 있습니다. Provider가 준비되면 Live 테스트만 다시 돌리면 됩니다(9장).
+**최종 상태: READY FOR PO UAT.** 필수 엔지니어링 게이트가 모두 통과했습니다. 실제 NVIDIA Provider로 한 필수 Live 검증(Gate 02, QA-03)은 CI run 49434347445에서 통과했고(여러 턴 기억 PASS, 다단계 도구 작업 3/3), Critical·High 결함은 없습니다. 실화면 항목 PKG-09~11은 PO UAT로 이관했으며 PASS로 세지 않았습니다. PO UAT 승인 전까지 정식 릴리스로 승격하지 않습니다.
+
+Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번호를 rc.2로 올렸습니다(9장). rc.1 Draft는 이 수정 전 번들이라 쓰지 않습니다.
 
 판정 원칙: Mock 결과는 Live PASS로 올리지 않았고, CI 빌드 성공은 실제 GUI PASS로 세지 않았으며, Deferred는 PASS로 집계하지 않았습니다.
 
@@ -12,27 +14,29 @@ WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.1 · 계약 1.1.0 · 엔진 CHAI (QBPil
 |---|---|---|
 | Gate 00 업스트림 선정·계약 동결 | PASS | CHAI 선정(가중 96 대 50), Hard Filter 통과, 계약 1.0.0 동결, 독립 기동 PoC |
 | Gate 01 엔진 포팅·Compact UI | PASS | 엔진 단독 실행, Mock UI E2E, 계약 정합성(mock·실제 백엔드 동일 검사), 계보 검증, 신규 Agent Loop 0 |
-| Gate 02 Live 런타임 통합 | **BLOCKED** | E2E-01~12 PASS(결정적 mock LLM), MCPilot0001 상호운용 PASS(로컬, mock이 호출 유도). 필수 Live 실행은 승인된 Provider 키 부재로 미실행 |
+| Gate 02 Live 런타임 통합 | PASS | E2E-01~12 PASS(결정적 mock LLM), 필수 Live 실행 PASS(NVIDIA, CI run 49434347445), MCPilot0001 상호운용 PASS(로컬, mock이 호출 유도) |
 | Gate 03 프로필 플랫폼 | PASS | 프로필만으로 2종 구성, 제품별 엔진 수정 0, 검증·런타임 권한·비밀 분리 PASS |
 | Gate 04 독립 배포 | PASS | PKG-01~08 PASS, PKG-09~11 DEFERRED TO PO UAT(6장) |
-| Gate 05 교차 QA | QA-03만 BLOCKED, 나머지 PASS | 3장. Critical 0, High 0 |
+| Gate 05 교차 QA | PASS | 3장. QA-11 실화면은 Deferred. Critical 0, High 0 |
 
 ## 2. 테스트 실행 결과
 
-최종 후보 계열 커밋(beta `e6c7fc7` 이후)에서 실행한 결과입니다.
+최종 후보 코드(beta `be8da76`, 1.0.0-rc.2)에서 실행한 결과입니다. 패키징 결과는 같은 패키징 코드로 돈 release-rc 실행입니다.
 
 | 묶음 | 결과 | 비고 |
 |---|---|---|
-| pytest 전체 (unit, integration, e2e) | 71 passed, 3 skipped | skipped 3건은 Live 테스트(키 없음, BLOCKED) |
+| pytest 전체, 로컬 (MCPilot0001 포함, Live 키 없음) | 73 passed, 3 skipped | skipped 3건은 Live 테스트(이 환경에는 키가 없음) |
+| pytest 전체, CI (Live 키 있음, MCPilot0001 없음) | 70 passed, 6 skipped | run 49434347445. Live 2건 PASS, 건너뛴 6건은 비공개 MCPilot0001이 필요한 테스트 |
 | Unit (프로필, 정책, 계약 호환, 아키텍처 가드) | 27 PASS | `tests/unit` |
+| Live E2E (`tests/e2e/test_live.py`) | 2 PASS, 1 SKIPPED | 4장의 Live 표, `qa-evidence/qa03-live-ci.json` |
 | Contract (mock 백엔드와 실제 백엔드에 같은 검사) | 20 PASS | `tests/integration/test_contract.py` |
 | Product E2E E2E-01~12 (+09b, 12b) | 14 PASS | 실제 백엔드, 결정적 mock LLM |
-| 프로필 런타임·MCPilot 상호운용 | 7 PASS | stdio와 Streamable HTTP |
+| 프로필 런타임·MCPilot 상호운용 | 9 PASS | stdio와 Streamable HTTP, 키만 있을 때 Provider 기본값 |
 | UI 클라이언트 E2E (웹 클라이언트 모듈을 mock·실제 백엔드에 구동) | 2 PASS | Mock UI E2E |
 | 웹 번들 제공 | 1 PASS | |
 | 웹 `tsc --noEmit`, `npm run build` | PASS | |
 | 업스트림 자체 검사 (QA-01) | 30/31, 원본과 동일 | 3장 QA-01 |
-| CI `ci.yml` (Linux) | success | 계보 검증 + pytest + 웹 빌드 |
+| CI `ci.yml` (Linux) run 49434347445 | success | 계보 검증 + pytest(Live 포함) + 웹 빌드 |
 | `release-rc.yml` run 49360466285 | Windows success, Linux success | PKG 증거, QA-16 |
 
 ### 2.1 E2E 시나리오
@@ -40,8 +44,8 @@ WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.1 · 계약 1.1.0 · 엔진 CHAI (QBPil
 | ID | 내용 | 결과 |
 |---|---|---|
 | E2E-01 | 일반 대화 스트리밍 | PASS (mock) |
-| E2E-02 | 여러 턴 문맥 유지 | PASS (mock) |
-| E2E-03 | 여러 도구 다단계 작업 | PASS (mock) · Live BLOCKED |
+| E2E-02 | 여러 턴 문맥 유지 | PASS (mock) · Live PASS |
+| E2E-03 | 여러 도구 다단계 작업 | PASS (mock) · Live PASS 3/3 |
 | E2E-04 | MCP 연결과 도구 발견 | PASS (MCPilot0001 stdio, HTTP) |
 | E2E-05 | MCP 도구 목록 갱신 | PASS |
 | E2E-06 | 첨부 분석 | PASS |
@@ -58,7 +62,7 @@ WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.1 · 계약 1.1.0 · 엔진 CHAI (QBPil
 |---|---|---|
 | QA-01 업스트림 회귀 | PASS | `qa-evidence/qa01-upstream-regression.json`. 업스트림 B0.3 E2E를 포팅 엔진에 그대로 실행 30/31, 원본 엔진도 30/31로 같은 결과. 빠진 1건(S01)은 업스트림 저장소 밖의 B0.2 데이터 폴더가 필요한 검사라 두 엔진 모두 같은 이유로 실패. `b03_rc_contract_check.py` PASS |
 | QA-02 단일 런타임 | PASS | `tests/unit/test_architecture.py`: Agent Loop 생성은 `packages/common-engine` 안에만 있음, 제품 코드가 mock을 import하지 않음 |
-| QA-03 Live 다단계 | **BLOCKED** | `tests/e2e/test_live.py` 3건이 키 부재로 미실행. Mock 다단계는 PASS지만 Live로 세지 않음 |
+| QA-03 Live 다단계 | PASS | `qa-evidence/qa03-live-ci.json`: NVIDIA `nemotron-3.5-super-vl-120b-a12b`로 여러 턴 기억 PASS, calc·word_count 다단계 3회 중 3회 성공. MCPilot을 쓰는 Live 시나리오는 비공개 저장소라 CI에서 못 돌려 UAT-06에서 확인 |
 | QA-04 MCP 상호운용 | PASS (로컬) | MCPilot0001 @ `9ba9064`을 테스트 환경에서 빌드해 stdio와 Streamable HTTP로 도구 발견·호출. MCPilot0001이 비공개 저장소라 CI에서는 이 테스트를 건너뜀 |
 | QA-05 동적 도구 목록 | PASS | E2E-05, 업스트림 S04 검사 |
 | QA-06 중지·복구 | PASS | E2E-08, E2E-09, 계약 cancel 검사 |
@@ -81,7 +85,7 @@ WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.1 · 계약 1.1.0 · 엔진 CHAI (QBPil
 - 대체 B (합성 패치): 패치 범위 밖 변경은 CLEAN, 패치가 고치는 줄을 바꾼 합성 변경은 `agent.py`에서 CONFLICT로 감지. 리허설 후 저장소 변경 없음, `lineage verify` PASS(롤백 확인).
 - 재현: `bash scripts/sync-upstream/rehearse-qa15.sh <QBPilot0001 클론> v0.3.0-rc.2 out.json`
 
-**교차 검토(역할 분담).** Claude A 관점에서 B 영역(UI·백엔드 계약 일치, 상태 표시, 중지·오류, 데스크톱 수명주기, 설정·비밀, 패키징)을 계약 검사·UI 클라이언트 E2E·포터블 스모크로 확인했습니다. Claude B 관점에서 A 영역(런타임 API, MCP, 도구 실패 복구, 세션 복원, 권한, 독립 기동, 계보·신규 루프 여부)을 E2E·QA-01·QA-02·QA-17로 확인했습니다. 이 과정에서 고친 결함: 설정 잠금이 MCP 서버 추가·삭제에는 걸리지 않던 문제, 토큰이 있을 때 토큰 없이 `/healthz`가 설정 요약을 돌려주던 문제, Windows 체크아웃의 줄바꿈 때문에 계보 해시가 어긋나던 문제.
+**교차 검토(역할 분담).** Claude A 관점에서 B 영역(UI·백엔드 계약 일치, 상태 표시, 중지·오류, 데스크톱 수명주기, 설정·비밀, 패키징)을 계약 검사·UI 클라이언트 E2E·포터블 스모크로 확인했습니다. Claude B 관점에서 A 영역(런타임 API, MCP, 도구 실패 복구, 세션 복원, 권한, 독립 기동, 계보·신규 루프 여부)을 E2E·QA-01·QA-02·QA-17로 확인했습니다. 이 과정에서 고친 결함: Live 첫 실행에서 키만 등록하면 Provider가 하나도 잡히지 않던 문제(9장), 설정 잠금이 MCP 서버 추가·삭제에는 걸리지 않던 문제, 토큰이 있을 때 토큰 없이 `/healthz`가 설정 요약을 돌려주던 문제, Windows 체크아웃의 줄바꿈 때문에 계보 해시가 어긋나던 문제.
 
 ## 4. 자원 측정 (QA-16)
 
@@ -97,7 +101,17 @@ WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.1 · 계약 1.1.0 · 엔진 CHAI (QBPil
 | 헤드리스 번들(풀린 크기 / tar.gz) | 151.2 MB / 69.0 MB |
 | Windows 포터블 zip / 헤드리스 zip | 45.3 MB / 42.5 MB |
 | 오프라인 번들 / 웹 번들 | 96.7 MB / 0.3 MB |
-| LLM 호출 수, 토큰 | 측정 안 함: mock이라 Live 수치가 아님 (Provider 연결 후 `test_live.py`가 run.end의 usage를 기록) |
+| LLM 호출 수 | 측정 안 함: 엔진이 호출 수를 보고하지 않고, 추정하지 않음 |
+| 토큰 (Live, Provider 보고값) | 아래 Live 표 |
+
+**Live 실행 (Provider 실측).** 환경: GitHub `ubuntu-latest`, 소스 실행 백엔드, NVIDIA `https://integrate.api.nvidia.com/v1`, 모델 `nvidia/nemotron-3.5-super-vl-120b-a12b`. run 49434347445, beta `be8da76`. 토큰은 run.end의 Provider 보고값입니다.
+
+| 작업 | 결과 | 시간 | 입력 / 출력 토큰 |
+|---|---|---|---|
+| 여러 턴 기억(두 번째 턴에 이름 답하기, 두 턴 합계 시간) | PASS | 2.43초 | 5,448 / 37 |
+| calc·word_count 다단계 1회차 | PASS | 3.08초 | 10,972 / 226 |
+| 다단계 2회차 | PASS | 3.12초 | 10,972 / 237 |
+| 다단계 3회차 | PASS | 3.12초 | 10,972 / 225 |
 
 업스트림 비교: CHAI 원본은 데스크톱 RC 형태로만 배포돼 같은 조건의 비교 환경이 없어 생략했습니다(선택 항목). 지연은 mock 응답 기준이라 실제 모델 지연을 뜻하지 않습니다.
 
@@ -143,11 +157,14 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 
 | 구분 | 내용 |
 |---|---|
-| Blocker | 승인된 Live Provider 부재로 Gate 02·QA-03 미완료 |
+| 수정됨 | Live 첫 실행(run 49432927574)에서 키만 있으면 Provider가 잡히지 않아 400 오류. 참조 프로필에 키가 아닌 기본 주소·모델을 넣어 해결, rc.2로 올림 |
 | 제한 | 실제 화면 검증(QA-11 화면, PKG-09~11)은 PO UAT로 이관. 이 환경에서 브라우저 자동화 설치가 허용되지 않음 |
 | 제한 | MCPilot0001이 비공개 저장소라 MCP 상호운용 테스트는 로컬에서만 실행되고 CI에서는 건너뜀 |
 | 제한 | macOS 배포는 조건부 범위라 만들지 않음 |
 | 제한 | 이 개발 환경에서 Git 태그 푸시가 거부되어 RC 태그는 아직 없음. Draft Release는 커밋 기준으로 생성됨 |
+| 제한 | MCPilot0001을 쓰는 Live 시나리오(`test_live_03`)는 CI에서 비공개 저장소를 빌드할 수 없고 로컬에는 키가 없어 실행 못 함. MCP 상호운용 자체는 로컬에서 PASS, Live 확인은 UAT-06 |
+| Low | 실행 중에 설정 화면에서 모델이나 주소를 지우면 재시작 전까지 프로필 기본값이 돌아오지 않음. 재시작하면 기본값 적용 |
+| 정리 | 수정 전 번들인 Draft `v1.0.0-rc.1`이 Releases에 남아 있음. 쓰지 않으며, PO가 지워도 됨 |
 | Low | 업스트림 B0.3 S01 검사는 저장소 밖 데이터가 필요해 원본과 포팅 엔진 모두 실행 불가 |
 
 ## 8. PO UAT 체크리스트
@@ -158,7 +175,7 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 |---|---|---|---|
 | UAT-01 | Windows 데스크톱 실행 | 6장 PKG-09 절차 | 6장 예상 결과 |
 | UAT-02 | 웹 접속·사용 | 헤드리스 `micro-agent serve` 후 PC와 휴대폰 폭 브라우저로 접속 | 화면 깨짐 없이 대화 가능 |
-| UAT-03 | Provider 설정 | 설정에서 Base URL·모델·키 입력 후 질문 | 답변 수신, 키가 화면에 평문으로 안 보임 |
+| UAT-03 | Provider 설정 | 설정에서 키만 입력 후 질문(주소·모델은 프로필 기본값), 이어서 사내 Base URL·모델로 바꿔 질문 | 두 경우 모두 답변 수신, 키가 화면에 평문으로 안 보임 |
 | UAT-04 | 대화·스트리밍 | 일반 질문 두 개 | 글자가 이어서 표시, 두 번째 질문이 첫 문맥을 기억 |
 | UAT-05 | 다단계 업무 | "1234*5678을 계산하고 결과 문장의 단어 수를 세 줘" | 도구 두 개 호출 후 맞는 답 |
 | UAT-06 | MCPilot0001 연동 | `MCPILOT_HOME` 지정 후 reference-mcp 프로필로 "What is 18% of 1250?" | MCP 도구 호출, 225 |
@@ -171,11 +188,14 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 | UAT-13 | 폐쇄망 설치·내부 Provider | 6장 PKG-10 절차 | 6장 예상 결과 |
 | UAT-14 | Native IPC·OS 대화상자·수명주기 | 6장 PKG-11 절차 | 6장 예상 결과 |
 
-## 9. Live 검증을 마치는 방법
+## 9. Live 검증 기록
 
-1. 승인된 Provider의 키를 저장소 Actions Secret `NVIDIA_API_KEY`로 등록합니다. 필요하면 변수 `NVIDIA_BASE_URL`, `NVIDIA_MODEL`도 등록합니다(사내 OpenAI 호환 엔드포인트 가능).
-2. `ci` 워크플로를 beta에서 실행하면 `tests/e2e/test_live.py` 3건(여러 턴 기억, 다단계 성공률 3회 중 2회 이상, MCPilot 계산)이 실행되고 `live-evidence.json`에 usage와 함께 기록됩니다. 비공개 MCPilot 테스트는 로컬에서 같은 키로 실행합니다.
-3. 통과하면 이 보고서의 Gate 02와 QA-03을 PASS로 고치고, release-rc 워크플로를 `draft_release=true`, `live_status`에 `PASS`로 시작하는 문구와 증거 위치를 넣어 다시 실행합니다. 그러면 Draft의 `RELEASE_MANIFEST.json` 상태가 READY FOR PO UAT로 바뀝니다. 코드 수정이 필요하면 RC 번호를 올립니다.
+1. PO가 저장소 Actions Secret `NVIDIA_API_KEY`를 등록했습니다(2026-12-15). 키 값은 어디에도 출력하거나 저장하지 않았습니다.
+2. 첫 실행(ci run 49432927574, beta `c169b77`): Live 2건 FAIL. 백엔드가 `nvidia (선택 가능: 없음)`으로 400을 돌려줬습니다. 원인은 키만 있고 주소·모델이 비어 있으면 엔진이 Provider를 등록하지 않는데, 참조 프로필에 기본 주소·모델이 없었던 것입니다. 사용자가 키만 넣어도 같은 문제가 나는 제품 결함이었습니다.
+3. 수정: 두 참조 프로필에 비밀이 아닌 기본값(`https://integrate.api.nvidia.com/v1`, 업스트림이 실측에 쓴 `nvidia/nemotron-3.5-super-vl-120b-a12b`)을 넣었습니다. 환경변수, 설정 화면(settings.json), `.env` 값이 있으면 그쪽이 이깁니다. 회귀 테스트 2건 추가.
+4. 재실행: run 49433515428, 49433865460, 49434347445 모두 Live 2건 PASS, 다단계 3/3. 최종 후보 코드 기준 증거는 run 49434347445 (`qa-evidence/qa03-live-ci.json`).
+5. 교정이 생겨 WO §10.1에 따라 RC 번호를 1.0.0-rc.2로 올리고, release-rc 워크플로를 `live_status`에 PASS와 증거 위치를 넣어 다시 실행해 Draft `v1.0.0-rc.2`를 만들었습니다.
+6. 사내 엔드포인트를 쓰려면 변수 `NVIDIA_BASE_URL`, `NVIDIA_MODEL`을 등록하거나 설정 화면에서 바꾸면 됩니다.
 
 ## 10. Final Closure
 
@@ -184,14 +204,14 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 3. **재사용과 신규 범위:** 재사용은 `chai_host` 엔진 호스트, Deep Agents·LangGraph·MCP 어댑터(고정 버전), CHAI 웹 어댑터, Tauri 셸. 신규는 계약 패키지, 프로필 관리자, 백엔드 어댑터(게이트웨이·CLI), Compact UI 화면, 패키징·검증 스크립트. 신규 Agent Loop 0.
 4. **계보 감사:** PASS (5장).
 5. **Architecture Contract:** AC-01~08 준수, 위반 없음.
-6. **Gate 결과:** 00 PASS, 01 PASS, 02 BLOCKED(Live), 03 PASS, 04 PASS(PKG-09~11 Deferred), 05 QA-03 BLOCKED 외 PASS.
-7. **실행한 테스트:** pytest 71 passed / 3 skipped(Live), 업스트림 검사 30/31(원본과 동일), CI·release-rc 성공 (2장).
-8. **MCPilot0001 상호운용:** stdio와 Streamable HTTP에서 발견·호출·목록 갱신 PASS (로컬, mock이 호출 유도). Live 확인은 BLOCKED.
-9. **단독 자원 측정:** 시작 0.89초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.27초(mock), 성공 10/10 (4장).
+6. **Gate 결과:** 00 PASS, 01 PASS, 02 PASS(Live 포함), 03 PASS, 04 PASS(PKG-09~11 Deferred), 05 PASS.
+7. **실행한 테스트:** 로컬 pytest 73 passed / 3 skipped(Live), CI pytest 70 passed / 6 skipped(Live 2건 PASS 포함), 업스트림 검사 30/31(원본과 동일), release-rc 성공 (2장).
+8. **MCPilot0001 상호운용:** stdio와 Streamable HTTP에서 발견·호출·목록 갱신 PASS (로컬, mock이 호출 유도). MCPilot을 쓰는 Live 시나리오는 UAT-06에서 확인.
+9. **단독 자원 측정:** 시작 0.89초, 대기 109 MB, 실행 중 142 MB, 지연 중앙값 0.27초(mock), 성공 10/10. Live 다단계 작업은 약 3초, 회당 약 11,200 토큰 (4장).
 10. **업스트림 비교:** 같은 조건 환경이 없어 생략(선택 항목).
 11. **독립·오프라인 배포:** PKG-01~08 PASS (6장).
-12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.1` (prerelease, 공개 전환하지 않음). 이 개발 환경에서는 태그 푸시가 거부되어, Draft는 beta 커밋을 대상으로 release-rc 워크플로가 만들었습니다. Git 태그 `v1.0.0-rc.1`은 PO가 Draft를 게시할 때 그 커밋에 생성됩니다. 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
-13. **잔여 결함·미검증:** 결함 0. 미검증은 Live 검증(BLOCKED)과 실화면 항목(Deferred) (7장).
+12. **RC와 Asset 위치:** GitHub `HyangDan2/CDEPilot0002` Releases의 Draft `v1.0.0-rc.2` (prerelease, 공개 전환하지 않음). 이 개발 환경에서는 태그 푸시가 거부되어, Draft는 beta 커밋을 대상으로 release-rc 워크플로가 만들었습니다. Git 태그 `v1.0.0-rc.2`는 PO가 Draft를 게시할 때 그 커밋에 생성됩니다. 포터블·헤드리스(Windows, Linux)·웹·오프라인 번들, `RELEASE_MANIFEST.json`, `CHECKSUMS.sha256`, `DEPENDENCY_LICENSE_INVENTORY.json`, QA 증거, 이 보고서 사본.
+13. **잔여 결함·미검증:** Critical·High·Medium 0, Low 1. 미검증은 실화면 항목(Deferred)과 MCPilot Live 시나리오(UAT-06) (7장).
 14. **Physical UAT Deferred:** PKG-09→UAT-01, PKG-10→UAT-13, PKG-11→UAT-14 (6장).
-15. **PO UAT 절차:** 8장. Live 검증 마무리는 9장.
+15. **PO UAT 절차:** 8장. Live 검증 기록은 9장.
 16. **후속 제품 파생:** 엔진은 그대로 두고 프로필 폴더(설정, 시스템 프롬프트, 로고, MCP 프리셋, 도구 허용 목록)만 새로 만들어 검증 후 배포합니다. 절차는 `USER_AND_CUSTOMIZATION_GUIDE.md` 6장.
