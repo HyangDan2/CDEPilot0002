@@ -202,3 +202,5 @@ my-agent/
 | 설정 저장이 403 | 프로필이 `allow_settings_edit: false`. 다른 프로필로 실행 |
 | 프로필이 시작되지 않음 | `micro-agent profile validate`의 오류 메시지 |
 | 데스크톱 창이 비어 있음 | WebView2 런타임 설치 여부 |
+| macOS: "확인되지 않은 개발자" 또는 "손상되었기 때문에 열 수 없습니다" | 서명·공증이 없는 빌드라서입니다. 2.1a의 `xattr -dr com.apple.quarantine` 명령을 실행 |
+| macOS: 앱이 바로 꺼짐 | 앱 경로 중간에 심볼릭 링크가 있으면 실행되지 않습니다(Tauri 보안 검사). 응용 프로그램 폴더처럼 링크가 없는 위치로 옮겨 실행 |
