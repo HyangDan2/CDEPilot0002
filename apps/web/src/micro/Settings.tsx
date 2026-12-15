@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { isDesktop } from "../chai/desktop";
+import type { Readiness } from "./readiness";
 import {
   envFromForm,
   formFromView,
@@ -32,6 +33,7 @@ import { t, t as tr } from "./i18n";
 type Tab = "provider" | "mcp" | "profile" | "about";
 
 export function Settings(props: {
+  readiness?: Readiness | null;
   profile: ActiveProfile | null;
   caps: Capabilities | null;
   onClose: () => void;
@@ -66,7 +68,7 @@ export function Settings(props: {
             />
           ) : null}
           {tab === "profile" ? <ProfileTab active={props.profile?.id ?? ""} onNotice={props.onNotice} /> : null}
-          {tab === "about" ? <About caps={props.caps} /> : null}
+          {tab === "about" ? <About caps={props.caps} readiness={props.readiness ?? null} /> : null}
         </div>
       </div>
     </div>
@@ -300,7 +302,7 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
   );
 }
 
-function About({ caps }: { caps: Capabilities | null }) {
+function About({ caps, readiness }: { caps: Capabilities | null; readiness: Readiness | null }) {
   if (!caps) return <p className="muted">{t("불러오는 중…")}</p>;
   const on = Object.entries(caps.profile_modules).filter(([, v]) => v).map(([k]) => k);
   return (
@@ -319,6 +321,12 @@ function About({ caps }: { caps: Capabilities | null }) {
       <dd>{on.join(", ") || t("없음")}</dd>
       <dt>MCP</dt>
       <dd>{caps.mcp_transports.join(", ")}</dd>
+      <dt>{t("상태")}</dt>
+      <dd data-testid="about-readiness">
+        {readiness
+          ? `${readiness.state} · IPC ${readiness.ipc}${readiness.failure ? ` · ${readiness.failure.kind}: ${readiness.failure.code}` : ""}`
+          : t("확인 중…")}
+      </dd>
     </dl>
   );
 }
