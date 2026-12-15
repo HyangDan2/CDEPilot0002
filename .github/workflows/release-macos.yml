@@ -16,6 +16,11 @@ on:
         description: "Draft release tag"
         type: string
         default: "v1.0.0-rc.4"
+      arch:
+        description: "Which macOS build (both, arm64, x64)"
+        type: choice
+        options: [both, arm64, x64]
+        default: both
 permissions:
   contents: read
 env:
@@ -27,10 +32,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # macos-15 arm64 hosted capacity kept cancelling this job ("not acquired by Runner"); macos-14 is arm64 too.
-          - { runner: macos-14, arch: arm64, node: darwin-arm64 }
-          - { runner: macos-15-intel, arch: x64, node: darwin-x64 }
+        # arm64 hosted runners were short on capacity on 2026-12-15 (jobs cancelled as "not acquired by Runner"),
+        # so a dispatch can rebuild one arch alone. Called from release-rc.yml (no inputs) it builds both.
+        include: >-
+          ${{ fromJSON(inputs.arch == 'arm64' && '[{"runner":"macos-latest","arch":"arm64","node":"darwin-arm64"}]'
+          || inputs.arch == 'x64' && '[{"runner":"macos-15-intel","arch":"x64","node":"darwin-x64"}]'
+          || '[{"runner":"macos-latest","arch":"arm64","node":"darwin-arm64"},{"runner":"macos-15-intel","arch":"x64","node":"darwin-x64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -156,12 +163,21 @@ jobs:
                                     "build_commit": sys.argv[1]})
           for f in sorted(mac.glob("*.json")):
               man.setdefault("evidence", {})[f.name] = json.loads(f.read_text())
-          man["additional_builds"] = [b for b in man.get("additional_builds", []) if b.get("platform") != "macos"] + [{
-              "platform": "macos", "arch": sys.argv[2].split(), "build_commit": sys.argv[1],
-              "not_built": [a for a in ("arm64", "x64") if a not in sys.argv[2].split()],
+          # One entry per macOS arch, so a later run that adds only one arch keeps the other's record.
+          built = sys.argv[2].split()
+          prev = []
+          for b in man.get("additional_builds", []):
+              if b.get("platform") == "macos":   # older single entry: split it per arch
+                  prev += [{**{k: v for k, v in b.items() if k not in ("arch", "not_built")},
+                            "platform": f"macos-{a}"} for a in b.get("arch", [])]
+              else:
+                  prev.append(b)
+          man["additional_builds"] = [b for b in prev
+                                      if b.get("platform") not in [f"macos-{a}" for a in built]] + [{
+              "platform": f"macos-{a}", "build_commit": sys.argv[1],
               "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "signing": "ad-hoc (no Apple Developer ID), not notarized",
-              "note": "Added to this Draft after the Windows/Linux build; those assets are unchanged."}]
+              "note": "Added to this Draft after the Windows/Linux build; those assets are unchanged."} for a in built]
           (meta / "CHECKSUMS.sha256").write_text("\n".join(sums) + "\n")
           (meta / "RELEASE_MANIFEST.json").write_text(json.dumps(man, indent=2, ensure_ascii=False) + "\n")
           print(len(sums), "checksum lines")
