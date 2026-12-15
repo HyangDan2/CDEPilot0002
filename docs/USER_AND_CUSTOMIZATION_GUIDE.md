@@ -69,6 +69,8 @@ micro-agent serve --host 0.0.0.0       # MICRO_API_TOKEN이 없으면 시작을 
 
 설정(톱니) 화면의 Provider 탭에서 Base URL, 모델, API Key를 입력합니다. OpenAI 호환 Chat Completions API라면 사내 엔드포인트도 쓸 수 있습니다.
 
+두 참조 프로필은 기본 주소(`https://integrate.api.nvidia.com/v1`)와 기본 모델(`nvidia/nemotron-3.5-super-vl-120b-a12b`)을 갖고 있어, NVIDIA 키만 넣어도 바로 쓸 수 있습니다. 우선순위는 환경변수 > 설정 화면 > `.env` > 프로필 기본값입니다. 실행 중에 설정 화면에서 주소나 모델을 지우면 재시작한 뒤에 프로필 기본값이 다시 적용됩니다.
+
 - API Key는 데이터 폴더의 사용자 설정에만 저장되고, 프로필 파일이나 내보낸 zip에는 들어가지 않습니다.
 - 화면과 API 응답에는 키가 가려진 형태로만 표시되고, 오류 메시지와 로그에서도 마스킹됩니다.
 - Provider 연결 오류(주소 불가, 인증 실패, 시간 초과)는 대화창에 오류로 표시되며 대화는 계속 이어갈 수 있습니다.

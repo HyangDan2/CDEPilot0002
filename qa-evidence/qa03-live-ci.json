@@ -1,0 +1,105 @@
+{
+  "qa_id": "QA-03 / Gate 02 mandatory live execution",
+  "status": "PASS",
+  "source": "GitHub Actions ci run 49434347445 (beta be8da76, product 1.0.0-rc.2), job log step 'Live evidence'",
+  "provider_key": "repository Actions secret NVIDIA_API_KEY (value never printed or stored)",
+  "endpoint": "profile default https://integrate.api.nvidia.com/v1 (NVIDIA_BASE_URL not set)",
+  "tests": {
+    "tests/e2e/test_live.py::test_live_01_conversation_and_context": "PASSED",
+    "tests/e2e/test_live.py::test_live_02_multi_step_tools_success_rate": "PASSED",
+    "tests/e2e/test_live.py::test_live_03_mcpilot_tool": "SKIPPED (MCPilot0001 is private, CI cannot build it; local runs have no key)"
+  },
+  "pytest_summary": "70 passed, 6 skipped",
+  "history": [
+    {
+      "run": 49432927574,
+      "sha": "c169b77",
+      "result": "2 live tests FAILED: 400 'nvidia (선택 가능: 없음)' because a key alone registered no provider (profile had no base_url/model)"
+    },
+    {
+      "run": 49433515428,
+      "sha": "ea4dd1e",
+      "result": "fix applied; live_01, live_02 PASSED (evidence not printed yet)"
+    },
+    {
+      "run": 49433865460,
+      "sha": "e60af59",
+      "result": "live_01, live_02 PASSED; multi-step 3/3"
+    },
+    {
+      "run": 49434347445,
+      "sha": "be8da76",
+      "result": "candidate code; live_01, live_02 PASSED; multi-step 3/3"
+    }
+  ],
+  "evidence": {
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "base_url_set": false,
+    "results": [
+      {
+        "scenario": "live_multi_turn",
+        "ok": true,
+        "seconds": 2.43,
+        "final": "run.end",
+        "status": "completed",
+        "tool_calls": [],
+        "usage": {
+          "input_tokens": 5448,
+          "output_tokens": 37,
+          "total_tokens": 5485
+        }
+      },
+      {
+        "scenario": "live_multi_step_1",
+        "ok": true,
+        "seconds": 3.08,
+        "final": "run.end",
+        "status": "completed",
+        "tool_calls": [
+          "calc",
+          "word_count"
+        ],
+        "usage": {
+          "input_tokens": 10972,
+          "output_tokens": 226,
+          "total_tokens": 11198
+        }
+      },
+      {
+        "scenario": "live_multi_step_2",
+        "ok": true,
+        "seconds": 3.12,
+        "final": "run.end",
+        "status": "completed",
+        "tool_calls": [
+          "calc",
+          "word_count"
+        ],
+        "usage": {
+          "input_tokens": 10972,
+          "output_tokens": 237,
+          "total_tokens": 11209
+        }
+      },
+      {
+        "scenario": "live_multi_step_3",
+        "ok": true,
+        "seconds": 3.12,
+        "final": "run.end",
+        "status": "completed",
+        "tool_calls": [
+          "calc",
+          "word_count"
+        ],
+        "usage": {
+          "input_tokens": 10972,
+          "output_tokens": 225,
+          "total_tokens": 11197
+        }
+      }
+    ],
+    "multi_step_success_rate": "3/3"
+  },
+  "note": "usage is copied from run.end as reported by the provider; LLM call count is not reported by the engine and is not estimated"
+}
