@@ -17,7 +17,10 @@ ZIP="$1"; OUT="$2"
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROBE="$R/scripts/release/native_probe.mjs"
 mkdir -p "$OUT"
-WORK="$(mktemp -d)"
+# Tauri refuses to start when the path to its executable contains a symlink (macOS: /var -> /private/var,
+# so a plain mktemp path fails with "resource_dir: unknown path"). Use the resolved path, as a real
+# install (/Applications, ~/Downloads, App Translocation under /private/var) has none.
+WORK="$(cd "$(mktemp -d)" && pwd -P)"
 ditto -x -k "$ZIP" "$WORK"
 APP="$WORK/MicroAgent/Micro Agent.app"
 EXE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
