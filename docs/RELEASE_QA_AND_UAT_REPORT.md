@@ -398,3 +398,42 @@ PO 재시험 결과(2026-12-15): "실제로 MCP, IPC 에러가 터짐, 1, 7번�
 9. HF09: 창을 닫은 뒤 작업 관리자에 `micro-agent.exe`, `node.exe`가 남지 않는지.
 
 화면 위에 빨간 줄이 뜨거나 IPC 오류가 나면 그 문구와 설정 > 정보의 "상태" 줄을 캡처해 주세요. 실패한 계층(`tauri_acl`, `origin_guard` 등)이 나옵니다.
+
+## 13. macOS 빌드 (rc.4, 2026-12-15)
+
+PO 요청("macOS로도 빌드 해주라")으로 rc.4 Draft에 macOS 데스크톱 앱을 추가했습니다. Windows 포터블과 같은 구성입니다: 동결 백엔드, 웹 UI, MCPilot0001, Node.js v22.24.0(SHA-256 고정)이 앱 안에 들어 있어 따로 설치할 것이 없습니다. 제품 코드는 바꾸지 않았고 빌드·패키징만 추가했습니다(`release-macos.yml`, `package.py macos`, `tauri.macos.conf.json`, `fetch-node.py` darwin). 앞으로의 RC는 `release-rc.yml`이 macOS도 함께 만듭니다.
+
+**서명:** Apple Developer ID 서명과 공증이 없고 임시(ad-hoc) 서명만 있습니다. 내려받은 앱은 처음 한 번 `xattr -dr com.apple.quarantine "/Applications/Micro Agent.app"` 또는 시스템 설정의 "그래도 열기"가 필요합니다(D02 2.1a). 정식 서명은 유료 Apple Developer Program 가입이 필요해 이번 범위에서 하지 않았습니다.
+
+**Draft 첨부:** 기존 Windows·Linux 파일은 다시 만들지 않았고 그대로입니다(Windows 포터블 SHA-256 `0e579dbd…` 동일). macOS 파일과 `CHECKSUMS.sha256`, `RELEASE_MANIFEST.json`(`additional_builds`에 macOS 빌드 커밋 기록)만 추가·갱신했습니다.
+
+| 항목 | Intel (x64) | Apple silicon (arm64) |
+|---|---|---|
+| 빌드·임시 서명·`codesign --verify --deep --strict` | PASS | 미완(13.1) |
+| Gatekeeper `spctl` | 거부(서명 없는 빌드라 예상대로) | |
+| 헤드리스 번들 스모크(스크립트 Mock Provider) | PASS | |
+| m1 새 데이터, 기본 프로필: 앱 실행, 백엔드 기동, healthz | PASS | |
+| m2 reference-mcp, 키 없음, 채팅 전: MCPilot 연결, 도구 6개 | PASS | |
+| m3 키 있음: `mcpilot_calculator_percentage` 실제 호출 → 225 | PASS | |
+| m4 없는 `MCPILOT_HOME`: 번들 MCPilot 사용 → 225 | PASS | |
+| 종료(AppleScript 종료, SIGTERM) 후 남은 프로세스 | 4개 시나리오 모두 0 | |
+
+근거: GitHub macOS 러너(macOS 15.8.3)에서 실제 `.app` 실행 파일을 띄워 앱이 직접 띄운 백엔드에 HTTP로 확인했습니다(`native-check-macos-*.txt`). Intel은 release-macos run 49573400989입니다. 창 안의 WKWebView 화면과 Tauri IPC는 러너에서 볼 수 없어 PO 실기 확인 항목입니다(Windows와 같은 처리).
+
+점검 중 확인한 사항: 앱 경로 중간에 심볼릭 링크가 있으면 Tauri 보안 검사로 실행되지 않습니다(`/var/...` 임시 폴더에서 재현). 응용 프로그램 폴더나 다운로드 폴더처럼 링크가 없는 경로에서는 정상입니다. D02 문제 해결에 적었습니다.
+
+### 13.1 Apple silicon 빌드
+
+**아직 Draft에 없음 (GitHub 러너 부족).** GitHub의 Apple silicon 호스티드 러너(macos-15, macos-14, macos-latest)가 2026-12-15에 다섯 번 배정되지 않아 작업이 자동 취소됐습니다("not acquired by Runner … capacity constraints"). 러너가 배정된 한 번(빌드 `efa7580a`)에서는 앱이 실행되고 백엔드와 MCPilot이 떴지만, 그때 점검 스크립트 버그로 MCP 확인을 건너뛰어 PASS로 세지 않았습니다.
+
+그동안은 Intel 앱(`macos-x64`)을 Apple silicon Mac에서 Rosetta 2로 쓸 수 있습니다(처음 실행 때 macOS가 Rosetta 설치를 물어볼 수 있음). 네이티브 빌드는 `release-macos.yml`을 `arch=arm64`, `attach_to_draft=true`로 다시 실행하면 같은 점검을 통과한 경우에만 Draft에 추가됩니다. 이미 첨부된 Intel 파일은 바뀌지 않습니다.
+
+### 13.2 PO macOS 확인 (Mac에서)
+
+1. 맞는 zip(`macos-arm64` 또는 `macos-x64`)을 풀어 `Micro Agent.app`을 응용 프로그램 폴더로 옮기고 위 `xattr` 명령 실행.
+2. 앱 실행 → 창이 뜨고 화면 위 빨간 줄이 없는지, 설정 > 정보 "상태"가 `IPC_READY`인지.
+3. 설정에서 키 입력, 프로필 reference-mcp 선택 후 앱 종료·재실행.
+4. 채팅 없이 MCP 탭: mcpilot 연결됨, 도구 6개.
+5. "What is 18% of 1250?" → 도구 호출 표시와 225.
+6. 첨부 추가와 결과 저장(general), 폴더 열기.
+7. Cmd+Q로 종료 후 활동 모니터에서 `micro-agent`, `node`가 남지 않는지.
