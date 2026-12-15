@@ -6,6 +6,33 @@
 export type Locale = "ko-KR" | "en-US";
 
 const EN: Record<string, string> = {
+  "연결됨": "Connected",
+  "일부 연결 실패": "Some servers failed",
+  "연결 실패": "Connection failed",
+  "등록된 서버 없음": "No servers registered",
+  "연결 확인 중…": "Checking connection…",
+  "'{id}' 프로필은 MCP를 쓰지 않습니다 (꺼짐). 연결 실패가 아닙니다. 프로필 탭에서 MCP를 쓰는 프로필로 바꿀 수 있습니다.":
+    "Profile '{id}' does not use MCP (off). This is not a connection failure. You can switch to an MCP profile on the Profile tab.",
+  "마지막 확인 {at}": "Last checked {at}",
+  "아직 확인 전": "Not checked yet",
+  "설정이 바뀌어 다시 확인이 필요합니다": "settings changed, check again",
+  "확인 중…": "Checking…",
+  "다시 확인": "Check again",
+  "이 프로필은 MCP 서버 설정을 잠가 두었습니다. 상태 확인만 할 수 있습니다.":
+    "This profile locks its MCP servers. You can only check their status.",
+  "꺼짐": "Off",
+  "확인 전": "Not checked",
+  "프로필에서 막힘": "Blocked by profile",
+  "삭제": "Remove",
+  "마지막 대화에서 에이전트에 연결된 MCP 도구: {n}개": "MCP tools bound to the agent in the last chat: {n}",
+  "에이전트 연결은 대화를 시작할 때 이루어집니다. 위 목록은 대화 없이 확인한 결과입니다.":
+    "The agent binds tools when a chat starts. The list above was checked without a chat.",
+  "MCP 서버 추가": "Add MCP server",
+  "이름": "Name",
+  "방식": "Transport",
+  "실행 명령": "Command",
+  "인자 (한 줄에 하나)": "Arguments (one per line)",
+  "저장하고 확인": "Save and check",
   "산출물": "Files",
   "첨부는 {n}개까지입니다": "Up to {n} attachments",
   "대화 기록": "History",

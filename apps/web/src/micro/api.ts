@@ -120,3 +120,56 @@ export async function profileLogoUrl(): Promise<string | null> {
   if (!res.ok) return null;
   return URL.createObjectURL(await res.blob());
 }
+
+// ---------------------------------------------------------------- MCP management (WO-MA-R10-UAT-HF01 FIX-04)
+// Chat-independent: the backend probes MCP servers itself (engine patch MA-P06); no run or provider key needed.
+
+export type McpProbeServer = {
+  connected: boolean;
+  error: string | null;
+  server_info: { name: string; version: string } | null;
+  protocol_version: string | null;
+  list_changed: boolean | null;
+  tools: string[];
+  schemas: Record<string, unknown>;
+  output_schemas: Record<string, unknown>;
+  descriptions: Record<string, string>;
+  agent_allowed: Record<string, boolean>;
+  duration_ms: number;
+};
+
+export type McpProbe = {
+  state: "not_probed" | "probing" | "ok" | "partial" | "failed" | "empty";
+  checked_at: string | null;
+  stale: boolean;
+  servers: Record<string, McpProbeServer>;
+};
+
+export type McpRegistryEntry = {
+  transport: "stdio" | "sse" | "streamable_http";
+  command?: string | null;
+  args: string[];
+  url?: string | null;
+  policy: { default?: string; blocked?: boolean; approval?: boolean };
+};
+
+export type McpView = {
+  registry: Record<string, McpRegistryEntry>;
+  effective: string[];
+  view: Record<string, { state: string; source: string; approval: boolean }>;
+  tools: string[];
+  status: Record<string, { connected: boolean; error: string | null; tools: string[] }>;
+  probe: McpProbe;
+  allowlist: string[] | null;
+};
+
+export const getMcpView = () => json<McpView>("/v1/mcp");
+export const probeMcp = () => json<McpView>("/v1/mcp/probe", { method: "POST" });
+export const saveMcpServer = (name: string, body: Record<string, unknown>) =>
+  json<McpView>(`/v1/mcp/servers/${encodeURIComponent(name)}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+export const removeMcpServer = (name: string) =>
+  json<McpView>(`/v1/mcp/servers/${encodeURIComponent(name)}`, { method: "DELETE" });

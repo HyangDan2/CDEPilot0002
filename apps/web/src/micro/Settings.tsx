@@ -25,10 +25,11 @@ import {
   type Capabilities,
   type ProfileEntry,
 } from "./api";
+import { McpTab } from "./Mcp";
 import { applyTheme, savedTheme, type ThemeChoice } from "./theme";
 import { t, t as tr } from "./i18n";
 
-type Tab = "provider" | "profile" | "about";
+type Tab = "provider" | "mcp" | "profile" | "about";
 
 export function Settings(props: {
   profile: ActiveProfile | null;
@@ -45,9 +46,9 @@ export function Settings(props: {
       <div className="sheet__panel">
         <header className="sheet__head">
           <nav className="tabs" role="tablist">
-            {(["provider", "profile", "about"] as Tab[]).map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={tab === t} className="tab" onClick={() => setTab(t)}>
-                {t === "provider" ? tr("모델") : t === "profile" ? tr("프로필") : tr("정보")}
+            {(["provider", "mcp", "profile", "about"] as Tab[]).map((t) => (
+              <button key={t} type="button" role="tab" aria-selected={tab === t} className="tab" onClick={() => setTab(t)} data-testid={`tab-${t}`}>
+                {t === "provider" ? tr("모델") : t === "mcp" ? "MCP" : t === "profile" ? tr("프로필") : tr("정보")}
               </button>
             ))}
           </nav>
@@ -57,6 +58,13 @@ export function Settings(props: {
         </header>
         <div className="sheet__body">
           {tab === "provider" ? <ProviderTab editable={editable} onSaved={props.onSaved} onNotice={props.onNotice} /> : null}
+          {tab === "mcp" ? (
+            <McpTab
+              profile={props.profile}
+              enabled={Boolean(props.caps?.profile_modules?.mcp ?? props.profile?.modules?.mcp)}
+              editable={editable}
+            />
+          ) : null}
           {tab === "profile" ? <ProfileTab active={props.profile?.id ?? ""} onNotice={props.onNotice} /> : null}
           {tab === "about" ? <About caps={props.caps} /> : null}
         </div>
