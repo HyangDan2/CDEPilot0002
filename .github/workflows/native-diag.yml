@@ -1,0 +1,70 @@
+name: native-diag
+# WO-MA-R10-UAT-HF01: native Windows evidence on an already built portable bundle (no rebuild).
+# Downloads the portable zip of a Draft release, runs it unmodified on a standard GitHub-hosted Windows runner,
+# attaches over CDP and records IPC/MCP/lifecycle facts. Runs only when this file changes on an HF branch, or
+# on demand. contents: write is needed only to read Draft release assets; this job never writes to the repo.
+on:
+  push:
+    branches: ["fix/r10-uat-hf01-*"]
+    paths: [".github/workflows/native-diag.yml"]
+  workflow_dispatch:
+    inputs:
+      release_id: { description: "Draft release id to test", type: string, required: true }
+      upgrade_from_release_id: { description: "Older Draft release id for the upgrade scenario", type: string, default: "" }
+permissions:
+  contents: write
+concurrency:
+  group: native-diag-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Push default: v1.0.0-rc.3 (build efc3489), upgrade source v1.0.0-rc.2.
+  RELEASE_ID: ${{ inputs.release_id || '482919197' }}
+  UPGRADE_RELEASE_ID: ${{ inputs.upgrade_from_release_id || '482527450' }}
+jobs:
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout (sha256 repository)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q --object-format=sha256 .
+          git config core.autocrlf false
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+          git config --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Download portable bundles (Draft release assets) and verify CHECKSUMS
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p diag-in
+          fetch() {  # $1 release id, $2 output name
+            local id
+            id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/$1" --jq '.assets[] | select(.name|endswith("windows-x64-portable.zip")) | .id')
+            gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/$id" > "diag-in/$2"
+            id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/$1" --jq '.assets[] | select(.name=="CHECKSUMS.sha256") | .id')
+            gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/$id" > "diag-in/$2.CHECKSUMS"
+            want=$(grep 'windows-x64-portable.zip' "diag-in/$2.CHECKSUMS" | cut -d' ' -f1)
+            have=$(sha256sum "diag-in/$2" | cut -d' ' -f1)
+            echo "$2 sha256=$have expected=$want"
+            [ "$want" = "$have" ]
+          }
+          fetch "$RELEASE_ID" current.zip
+          if [ -n "$UPGRADE_RELEASE_ID" ]; then fetch "$UPGRADE_RELEASE_ID" previous.zip; fi
+      - name: Native diagnostic (unmodified exe, path with spaces and Korean)
+        shell: pwsh
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_BASE_URL: ${{ vars.NVIDIA_BASE_URL }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+        run: |
+          $up = if (Test-Path diag-in/previous.zip) { (Resolve-Path diag-in/previous.zip).Path } else { "" }
+          pwsh -NoProfile -File scripts/release/native-diag-windows.ps1 -Zip (Resolve-Path diag-in/current.zip).Path -UpgradeFromZip $up -Out "$PWD/diag-out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: native-diag, path: diag-out, retention-days: 7 }

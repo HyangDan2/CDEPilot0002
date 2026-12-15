@@ -1,16 +1,70 @@
 diff --git a/agent.py b/agent.py
-index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..c05cfa154b2b8e42be30b7ce33396b61be19c78e 100644
+index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de357489647 100644
 --- a/agent.py
 +++ b/agent.py
-@@ -30,6 +30,7 @@ from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, ProviderProfile, Settings,
+@@ -28,8 +28,9 @@ from langgraph.errors import GraphBubbleUp
+ from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, ProviderProfile, Settings, SKILLS_NAMESPACE, SKILLS_ROUTE,
+                      WORKSPACE_MEMORY_ROUTE, WORKSPACE_ROUTE, memory_namespaces, workspace_memory_namespace,
                       workspace_memory_sources)
- from .mcp import gate_names, load_mcp_tools_status, merge_tools, tools_of_server
+-from .mcp import gate_names, load_mcp_tools_status, merge_tools, tools_of_server
++from .mcp import gate_names, load_mcp_tools_status, merge_tools, probe_servers, tools_of_server  # [MA-P06]
  from .mcp_scope import McpOverrideStore, approval_servers, policy_of, resolve, schema_hash, scoped_view
 +from .micro_policy import allowlisted  # [MA-P04]
  from .model import build_chat_model
  from .recall import RecallIndex
  from .sessions import SessionStore
-@@ -246,6 +247,13 @@ class HostRuntime:
+@@ -122,6 +123,11 @@ class HostRuntime:
+         self.mcp_conflicts: list[dict] = []
+         self.mcp_effective: dict[str, dict] = {}
+         self.mcp_tool_servers: dict[str, str] = {}
++        # [CDEPilot0002 patch MA-P06] management catalogue from a chat-independent probe (no LLM, no key).
++        # It never feeds the agent: the agent catalogue is still only what _assemble binds (mcp_status/tool_names).
++        self.mcp_probe: dict[str, dict] = {}
++        self.mcp_probe_meta: dict = {"state": "not_probed", "checked_at": None, "registry_sig": None}
++        self._probe_lock = asyncio.Lock()
+         self.tool_names: list[str] = [t.name for t in TOOLS] + ["recall"]
+         self.native_tool_names: list[str] = [t.name for t in TOOLS] + ["recall"]
+         self.sessions = SessionStore(settings.data_dir / "sessions.sqlite3")
+@@ -166,6 +172,38 @@ class HostRuntime:
+             self._conn = None
+         self._saver = None
+ 
++    def mcp_registry_sig(self) -> str:
++        import hashlib
++        import json
++
++        raw = json.dumps(self.settings.mcp_servers or {}, sort_keys=True, default=str)
++        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
++
++    async def probe_mcp(self, workspace_id: str | None = None, thread_id: str | None = None) -> dict:
++        """[MA-P06] initialize + tools/list for every effective server, through the official adapter.
++
++        Single-flight: a probe already running is awaited instead of starting a second set of MCP processes.
++        Each server's process exits when its probe session closes (no long-lived child is kept).
++        """
++        import datetime
++
++        async with self._probe_lock:
++            plan = await self.mcp_plan(workspace_id, thread_id)
++            self.mcp_probe_meta = {**self.mcp_probe_meta, "state": "probing"}
++            results = await probe_servers(plan["effective"], tool_name_prefix=self.settings.mcp_tool_prefix)
++            allow = self.settings.tool_allowlist
++            for info in results.values():
++                info["agent_allowed"] = {t: (allow is None or allowlisted(t, allow)) for t in info["tools"]}
++            states = [bool(i["connected"]) for i in results.values()]
++            state = ("empty" if not states else "ok" if all(states) else "failed" if not any(states) else "partial")
++            self.mcp_probe = results
++            self.mcp_probe_meta = {"state": state, "registry_sig": self.mcp_registry_sig(),
++                                   "checked_at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
++                                   "scope": {"workspace_id": workspace_id, "thread_id": thread_id}}
++            log.info("mcp probe: state=%s servers=%s", state,
++                     {n: (i["connected"], len(i["tools"])) for n, i in results.items()})
++            return {"meta": self.mcp_probe_meta, "servers": results}
++
+     def invalidate_agents(self) -> None:
+         """제품 설정(P4-03)을 저장한 뒤 캐시된 그래프만 버린다.
+ 
+@@ -246,6 +284,13 @@ class HostRuntime:
              interrupt_on[name] = {"allowed_decisions": allowed}
  
          middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
@@ -24,7 +78,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..c05cfa154b2b8e42be30b7ce33396b61
          trigger = self.settings.summary_trigger_tokens
          if trigger:
              # 이름이 같은 core middleware를 그 자리에서 교체한다(중복 compaction 없음).
-@@ -253,7 +261,7 @@ class HostRuntime:
+@@ -253,7 +298,7 @@ class HostRuntime:
                  model, backend=backend,
                  trigger=("tokens", trigger), keep=("messages", self.settings.summary_keep_messages)))
  
@@ -34,10 +88,88 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..c05cfa154b2b8e42be30b7ce33396b61
          if workspace_id:
              memory_sources += workspace_memory_sources()
 diff --git a/app.py b/app.py
-index 9f2e1f5520c35b164212b31c240bcf249defdf94..dd3a44b2ee98b46110c1c7b95ef03cc584240b2b 100644
+index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09bb31047e7 100644
 --- a/app.py
 +++ b/app.py
-@@ -962,7 +962,8 @@ def create_app() -> FastAPI:
+@@ -37,6 +37,7 @@ from __future__ import annotations
+ 
+ import asyncio
+ import base64
++import contextlib
+ import hmac
+ import json
+ import logging
+@@ -220,9 +221,22 @@ async def lifespan(app: FastAPI):
+     start_parent_watchdog(os.environ.get("CHAI_PRODUCT", ""))
+     log.info("host started: active=%s providers=%s gated=%s", runtime.settings.provider,
+              ",".join(sorted(runtime.settings.providers)), sorted(runtime.settings.interrupt_tools))
++    # [CDEPilot0002 patch MA-P06] first MCP probe in the background, so status/tools exist before any chat.
++    probe_task = None
++    if runtime.settings.mcp_servers:
++        async def first_probe() -> None:
++            try:
++                await runtime.probe_mcp()
++            except Exception as exc:  # noqa: BLE001 - probe failure is reported in /v1/mcp, never fatal
++                log.warning("initial MCP probe failed: %s: %s", type(exc).__name__, str(exc)[:200])
++        probe_task = asyncio.create_task(first_probe())
+     try:
+         yield
+     finally:
++        if probe_task is not None and not probe_task.done():
++            probe_task.cancel()
++            with contextlib.suppress(BaseException):
++                await probe_task
+         for handle in list(app.state.runs.values()):
+             handle.cancel()
+         await runtime.shutdown()
+@@ -626,7 +640,14 @@ def create_app() -> FastAPI:
+                 "tools": sorted(catalog) if thread_id else app.state.runtime.mcp_tool_names,
+                 "catalog": catalog, "status": app.state.runtime.mcp_status,
+                 "conflicts": app.state.runtime.mcp_conflicts,
+-                "interrupt": settings.mcp_interrupt or None}
++                "interrupt": settings.mcp_interrupt or None,
++                # [MA-P06] management catalogue (probe, no chat needed) vs agent catalogue (tools/status above,
++                # bound at the last assembly). agent_allowed per tool shows the profile allowlist difference.
++                "probe": {**app.state.runtime.mcp_probe_meta,
++                          "stale": app.state.runtime.mcp_probe_meta.get("registry_sig")
++                          not in (None, app.state.runtime.mcp_registry_sig()),
++                          "servers": app.state.runtime.mcp_probe},
++                "allowlist": settings.tool_allowlist}
+ 
+     mutation_lock = asyncio.Lock()
+ 
+@@ -730,13 +751,26 @@ def create_app() -> FastAPI:
+                 "applied": "next-run"}
+ 
+     @app.post("/v1/mcp/refresh")
+-    async def mcp_refresh():
+-        """도구 카탈로그 갱신 — 실행 중 그래프 계약은 그대로 두고 다음 run 경계에서 다시 조립한다."""
++    async def mcp_refresh(probe: bool = True):
++        """도구 카탈로그 갱신 — 실행 중 그래프 계약은 그대로 두고 다음 run 경계에서 다시 조립한다.
++
++        [MA-P06] 이제 실제 연결 확인(initialize + tools/list)도 함께 수행해 결과를 돌려준다(probe=false로 끌 수 있다).
++        """
+         async with mutation_lock:
+             running = len(app.state.runs)
+             app.state.runtime.invalidate_agents()
+-        return {"refreshed": True, "applied": "next-run", "running_unchanged": running,
+-                "servers": sorted(settings.mcp_servers or {})}
++        out = {"refreshed": True, "applied": "next-run", "running_unchanged": running,
++               "servers": sorted(settings.mcp_servers or {})}
++        if probe:
++            out["probe"] = await app.state.runtime.probe_mcp()
++        return out
++
++    @app.post("/v1/mcp/probe")
++    async def mcp_probe(workspace_id: str | None = None, thread_id: str | None = None):
++        """[MA-P06] 채팅·LLM·API Key 없이 MCP 서버 연결과 도구 목록(입출력 Schema)을 확인한다. 실행 중 그래프는 그대로 둔다."""
++        workspace_id = await scoped_workspace(workspace_id, thread_id)
++        await app.state.runtime.probe_mcp(workspace_id, thread_id)
++        return await mcp_state(workspace_id, thread_id)
+ 
+     @app.get("/v1/sessions")
+     async def list_sessions(limit: int = 50, workspace_id: str | None = None, include_unbound: bool = False,
+@@ -962,7 +996,8 @@ def create_app() -> FastAPI:
          async def pump():
              try:
                  async for event in stream_run(graph, inputs=inputs, profile=profile, thread_id=thread_id,
@@ -102,6 +234,95 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
  def redact(text: str, secrets: list[str]) -> str:
      """예외/응답 문자열에 키가 섞이지 않도록 치환한다."""
      out = text
+diff --git a/mcp.py b/mcp.py
+index 35af59f46ae3086c74c2163157323e4d41ac7c81..f6fad4793b348fd8ff3759e6b579b1bf6430db7b 100644
+--- a/mcp.py
++++ b/mcp.py
+@@ -136,3 +136,84 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
+         return [t.name for t in tools]
+     prefix = f"{server}_"
+     return [t.name for t in tools if t.name.startswith(prefix)]
++
++
++# [CDEPilot0002 patch MA-P06] Chat-independent MCP probe (WO-MA-R10-UAT-HF01 FIX-03).
++# Same official adapter (MultiServerMCPClient.session = the session get_tools uses), no new protocol client.
++# Runs initialize + paginated tools/list without any LLM or provider key, and keeps what the agent loader drops:
++# server info, protocol version, the tools.listChanged capability and each tool's input AND output schema.
++# The result is the *management* catalogue; the agent catalogue stays what _assemble actually bound.
++async def probe_one(name: str, cfg: dict, tool_name_prefix: bool = True) -> dict:
++    import time
++
++    started = time.monotonic()
++    base = {"connected": False, "error": None, "server_info": None, "protocol_version": None,
++            "list_changed": None, "tools": [], "schemas": {}, "output_schemas": {}, "descriptions": {}}
++    try:
++        from langchain_mcp_adapters.client import MultiServerMCPClient
++    except ImportError:
++        return {**base, "error": "langchain-mcp-adapters 미설치", "duration_ms": 0}
++
++    missing = _missing_stdio_paths(cfg)
++    if missing:  # say which file is missing instead of a bare "connection closed" from a dead child
++        return {**base, "error": f"FileNotFoundError: {missing}", "duration_ms": 0}
++
++    async def _run() -> dict:
++        client = MultiServerMCPClient({name: client_config(cfg)}, tool_name_prefix=tool_name_prefix)
++        async with client.session(name, auto_initialize=False) as session:
++            init = await session.initialize()
++            listed, cursor = [], None
++            while True:
++                page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
++                listed.extend(page.tools)
++                cursor = getattr(page, "nextCursor", None)
++                if not cursor:
++                    break
++        caps = getattr(init, "capabilities", None)
++        tools_cap = getattr(caps, "tools", None)
++        out = {**base, "connected": True,
++               "server_info": {"name": init.serverInfo.name, "version": init.serverInfo.version},
++               "protocol_version": str(init.protocolVersion),
++               "list_changed": bool(getattr(tools_cap, "listChanged", False)) if tools_cap else False}
++        for tool in listed:
++            lc_name = f"{name}_{tool.name}" if tool_name_prefix else tool.name
++            out["tools"].append(lc_name)
++            out["schemas"][lc_name] = tool.inputSchema
++            out["output_schemas"][lc_name] = getattr(tool, "outputSchema", None)
++            out["descriptions"][lc_name] = (tool.description or "")[:300]
++        return out
++
++    try:
++        result = await asyncio.wait_for(_run(), timeout=LOAD_TIMEOUT_S)
++    except Exception as exc:  # noqa: BLE001 - 외부 프로세스 장애는 상태로 보고한다(숨기지 않는다)
++        detail = exc
++        while isinstance(detail, BaseExceptionGroup) and detail.exceptions:  # anyio task groups nest the cause
++            detail = detail.exceptions[0]
++        log.warning("MCP probe failed: %s: %s: %s", name, type(detail).__name__, str(detail)[:200])
++        result = {**base, "error": f"{type(detail).__name__}: {str(detail)[:300]}"}
++    result["duration_ms"] = round((time.monotonic() - started) * 1000)
++    return result
++
++
++def _missing_stdio_paths(cfg: dict) -> str | None:
++    import os
++    import shutil
++
++    if cfg.get("transport", "stdio") != "stdio":
++        return None
++    command = str(cfg.get("command") or "")
++    if command and not (os.path.isfile(command) or shutil.which(command)):
++        return f"command not found: {command}"
++    for arg in cfg.get("args") or []:
++        text = str(arg)
++        if os.path.isabs(text) and text.lower().endswith((".js", ".mjs", ".cjs", ".py")) and not os.path.isfile(text):
++            return f"entry not found: {text}"
++    return None
++
++
++async def probe_servers(servers: dict[str, Any], *, tool_name_prefix: bool = True) -> dict[str, dict]:
++    if not servers:
++        return {}
++    names = sorted(servers)
++    results = await asyncio.gather(*(probe_one(n, servers[n], tool_name_prefix) for n in names))
++    return dict(zip(names, results, strict=True))
 diff --git b/micro_policy.py b/micro_policy.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821a01d24cb
@@ -176,7 +397,7 @@ index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821
 +            return self._denied(request)
 +        return await handler(request)
 diff --git a/user_settings.py b/user_settings.py
-index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..8762f17aea35f53ac4202369ec78333cbedaf506 100644
+index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..e3a15d90149accaa8122a457aff609a41deac166 100644
 --- a/user_settings.py
 +++ b/user_settings.py
 @@ -25,6 +25,9 @@ ENV_KEY = re.compile(r"^[A-Z][A-Z0-9_]{2,47}$")
@@ -189,3 +410,14 @@ index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..8762f17aea35f53ac4202369ec78333c
  SECRET_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET")
  # provider 이름은 env 접두어가 된다: NVIDIA / OLLAMA / CUSTOM1 ...
  PROVIDER_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,20}$")
+@@ -68,7 +71,9 @@ def apply_to_environ(env: dict[str, str]) -> list[str]:
+     for key, value in env.items():
+         if not ENV_KEY.match(key) or key in DENIED_KEYS:
+             continue
+-        if key in os.environ:
++        # [CDEPilot0002 patch MA-P07] 비어 있는 환경변수는 값이 없는 것으로 본다. 빈 NVIDIA_API_KEY 하나가
++        # 설정에 저장한 키를 조용히 가려 401이 나던 문제(HF01 Windows 진단 s5b)를 막는다.
++        if os.environ.get(key, "").strip():
+             continue
+         os.environ[key] = value
+         applied.append(key)

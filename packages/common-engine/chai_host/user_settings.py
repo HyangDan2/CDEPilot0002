@@ -71,7 +71,9 @@ def apply_to_environ(env: dict[str, str]) -> list[str]:
     for key, value in env.items():
         if not ENV_KEY.match(key) or key in DENIED_KEYS:
             continue
-        if key in os.environ:
+        # [CDEPilot0002 patch MA-P07] 비어 있는 환경변수는 값이 없는 것으로 본다. 빈 NVIDIA_API_KEY 하나가
+        # 설정에 저장한 키를 조용히 가려 401이 나던 문제(HF01 Windows 진단 s5b)를 막는다.
+        if os.environ.get(key, "").strip():
             continue
         os.environ[key] = value
         applied.append(key)

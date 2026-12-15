@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hmac
 import json
 import logging
@@ -220,9 +221,22 @@ async def lifespan(app: FastAPI):
     start_parent_watchdog(os.environ.get("CHAI_PRODUCT", ""))
     log.info("host started: active=%s providers=%s gated=%s", runtime.settings.provider,
              ",".join(sorted(runtime.settings.providers)), sorted(runtime.settings.interrupt_tools))
+    # [CDEPilot0002 patch MA-P06] first MCP probe in the background, so status/tools exist before any chat.
+    probe_task = None
+    if runtime.settings.mcp_servers:
+        async def first_probe() -> None:
+            try:
+                await runtime.probe_mcp()
+            except Exception as exc:  # noqa: BLE001 - probe failure is reported in /v1/mcp, never fatal
+                log.warning("initial MCP probe failed: %s: %s", type(exc).__name__, str(exc)[:200])
+        probe_task = asyncio.create_task(first_probe())
     try:
         yield
     finally:
+        if probe_task is not None and not probe_task.done():
+            probe_task.cancel()
+            with contextlib.suppress(BaseException):
+                await probe_task
         for handle in list(app.state.runs.values()):
             handle.cancel()
         await runtime.shutdown()
@@ -626,7 +640,14 @@ def create_app() -> FastAPI:
                 "tools": sorted(catalog) if thread_id else app.state.runtime.mcp_tool_names,
                 "catalog": catalog, "status": app.state.runtime.mcp_status,
                 "conflicts": app.state.runtime.mcp_conflicts,
-                "interrupt": settings.mcp_interrupt or None}
+                "interrupt": settings.mcp_interrupt or None,
+                # [MA-P06] management catalogue (probe, no chat needed) vs agent catalogue (tools/status above,
+                # bound at the last assembly). agent_allowed per tool shows the profile allowlist difference.
+                "probe": {**app.state.runtime.mcp_probe_meta,
+                          "stale": app.state.runtime.mcp_probe_meta.get("registry_sig")
+                          not in (None, app.state.runtime.mcp_registry_sig()),
+                          "servers": app.state.runtime.mcp_probe},
+                "allowlist": settings.tool_allowlist}
 
     mutation_lock = asyncio.Lock()
 
@@ -730,13 +751,26 @@ def create_app() -> FastAPI:
                 "applied": "next-run"}
 
     @app.post("/v1/mcp/refresh")
-    async def mcp_refresh():
-        """도구 카탈로그 갱신 — 실행 중 그래프 계약은 그대로 두고 다음 run 경계에서 다시 조립한다."""
+    async def mcp_refresh(probe: bool = True):
+        """도구 카탈로그 갱신 — 실행 중 그래프 계약은 그대로 두고 다음 run 경계에서 다시 조립한다.
+
+        [MA-P06] 이제 실제 연결 확인(initialize + tools/list)도 함께 수행해 결과를 돌려준다(probe=false로 끌 수 있다).
+        """
         async with mutation_lock:
             running = len(app.state.runs)
             app.state.runtime.invalidate_agents()
-        return {"refreshed": True, "applied": "next-run", "running_unchanged": running,
-                "servers": sorted(settings.mcp_servers or {})}
+        out = {"refreshed": True, "applied": "next-run", "running_unchanged": running,
+               "servers": sorted(settings.mcp_servers or {})}
+        if probe:
+            out["probe"] = await app.state.runtime.probe_mcp()
+        return out
+
+    @app.post("/v1/mcp/probe")
+    async def mcp_probe(workspace_id: str | None = None, thread_id: str | None = None):
+        """[MA-P06] 채팅·LLM·API Key 없이 MCP 서버 연결과 도구 목록(입출력 Schema)을 확인한다. 실행 중 그래프는 그대로 둔다."""
+        workspace_id = await scoped_workspace(workspace_id, thread_id)
+        await app.state.runtime.probe_mcp(workspace_id, thread_id)
+        return await mcp_state(workspace_id, thread_id)
 
     @app.get("/v1/sessions")
     async def list_sessions(limit: int = 50, workspace_id: str | None = None, include_unbound: bool = False,
