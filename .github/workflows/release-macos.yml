@@ -16,8 +16,6 @@ on:
         description: "Draft release tag"
         type: string
         default: "v1.0.0-rc.4"
-  push:
-    branches: ["feat/r10-macos-build"]
 permissions:
   contents: read
 env:
@@ -30,7 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, arch: arm64, node: darwin-arm64 }
+          # macos-15 arm64 hosted capacity kept cancelling this job ("not acquired by Runner"); macos-14 is arm64 too.
+          - { runner: macos-14, arch: arm64, node: darwin-arm64 }
           - { runner: macos-15-intel, arch: x64, node: darwin-x64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -107,7 +106,8 @@ jobs:
 
   attach-to-draft:
     needs: macos
-    if: github.event_name == 'workflow_dispatch' && inputs.attach_to_draft
+    # always(): an arch whose job did not finish (e.g. no hosted runner) is left out and named in the manifest.
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.attach_to_draft
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -125,14 +125,19 @@ jobs:
           [ -n "$ID" ] || { echo "no release for $TAG"; exit 1; }
           [ "$(gh api "$R/$ID" --jq .draft)" = "true" ] || { echo "release $TAG is not a draft; refusing to touch it"; exit 1; }
           mkdir -p .release/mac .release/meta
-          cp .release/dl/macos-arm64/* .release/dl/macos-x64/* .release/mac/
+          BUILT=""
+          for A in arm64 x64; do
+            if ls .release/dl/macos-$A/*-macos-$A.zip >/dev/null 2>&1; then cp .release/dl/macos-$A/* .release/mac/; BUILT="$BUILT $A"; fi
+          done
+          [ -n "$BUILT" ] || { echo "no macOS build finished"; exit 1; }
+          echo "BUILT=$BUILT" >> "$GITHUB_ENV"
           ls -la .release/mac
           gh api "$R/$ID/assets?per_page=100" > .release/meta/assets.json
           for N in CHECKSUMS.sha256 RELEASE_MANIFEST.json; do
             AID=$(jq -r --arg n "$N" '.[] | select(.name==$n) | .id' .release/meta/assets.json)
             gh api -H "Accept: application/octet-stream" "$R/assets/$AID" > ".release/meta/$N"
           done
-          python3 - "$GITHUB_SHA" <<'EOF'
+          python3 - "$GITHUB_SHA" "$BUILT" <<'EOF'
           import hashlib, json, sys
           from datetime import datetime, timezone
           from pathlib import Path
@@ -152,7 +157,8 @@ jobs:
           for f in sorted(mac.glob("*.json")):
               man.setdefault("evidence", {})[f.name] = json.loads(f.read_text())
           man["additional_builds"] = [b for b in man.get("additional_builds", []) if b.get("platform") != "macos"] + [{
-              "platform": "macos", "arch": ["arm64", "x64"], "build_commit": sys.argv[1],
+              "platform": "macos", "arch": sys.argv[2].split(), "build_commit": sys.argv[1],
+              "not_built": [a for a in ("arm64", "x64") if a not in sys.argv[2].split()],
               "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "signing": "ad-hoc (no Apple Developer ID), not notarized",
               "note": "Added to this Draft after the Windows/Linux build; those assets are unchanged."}]
