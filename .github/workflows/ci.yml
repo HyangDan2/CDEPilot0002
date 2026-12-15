@@ -54,3 +54,7 @@ jobs:
           NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
           LIVE_EVIDENCE: live-evidence.json
         run: python -m pytest -rs
+      - name: Live evidence (scenario results and provider-reported usage only; no key, no prompts)
+        if: always()
+        run: |
+          if [ -f live-evidence.json ]; then cat live-evidence.json; else echo "no live evidence (live tests skipped)"; fi
