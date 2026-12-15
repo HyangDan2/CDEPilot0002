@@ -28,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const result = { mode, cdp_port: CDP, started: new Date().toISOString(), steps: [] };
 const step = (name, data) => {
   result.steps.push({ name, at: new Date().toISOString(), ...data });
-  console.log(`[${name}]`, scrub(JSON.stringify(data)).slice(0, 600));
+  console.log(`[${name}]`, scrub(JSON.stringify(data)).slice(0, 1800));
 };
 const save = () => writeFileSync(OUT, scrub(JSON.stringify(result, null, 2)));
 
@@ -258,7 +258,42 @@ async function runMode() {
   result.verdict = "probed";
 }
 
-const modes = { page: pageMode, recovery: recoveryMode, run: runMode, ui: uiMode };
+
+async function directMode() {
+  // No CDP: talk to the shell's own sidecar over HTTP (port found by the caller from the sidecar PID).
+  // This proves backend/MCP behaviour of the packaged sidecar only, never WebView2 UI or Tauri IPC.
+  const base = opt("base", "");
+  if (!base) throw new Error("--base is required");
+  const get = async (path) => {
+    try {
+      const r = await fetch(base + path);
+      const text = await r.text();
+      let body; try { body = JSON.parse(text); } catch { body = text.slice(0, 1500); }
+      return { status: r.status, body };
+    } catch (e) { return { error: String(e) }; }
+  };
+  for (const path of ["/healthz", "/v1/capabilities", "/v1/profile", "/v1/mcp"]) step(`direct ${path}`, await get(path));
+  const message = opt("message", "");
+  if (message) {
+    try {
+      const r = await fetch(base + "/v1/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
+      const text = await r.text();
+      const events = text.split("\n").filter((l) => l.startsWith("data:")).map((l) => { try { return JSON.parse(l.slice(5)); } catch { return null; } }).filter(Boolean);
+      step("direct run", {
+        message, status: r.status,
+        calls: events.filter((e) => e.type === "tool.call").map((e) => ({ name: e.name, args: e.args ?? e.input ?? null })),
+        results: events.filter((e) => e.type === "tool.result").map((e) => ({ name: e.name, status: e.status, content_head: String(e.content_head ?? "").slice(0, 300) })),
+        answer: events.filter((e) => e.type === "message.delta").map((e) => e.delta ?? "").join("").slice(0, 600),
+        errors: events.filter((e) => /error/.test(e.type)).slice(0, 3),
+        body_head: r.ok ? undefined : text.slice(0, 800),
+      });
+    } catch (e) { step("direct run", { error: String(e) }); }
+    step("direct /v1/mcp after run", await get("/v1/mcp"));
+  }
+  result.verdict = "probed_direct_http";
+}
+
+const modes = { direct: directMode, page: pageMode, recovery: recoveryMode, run: runMode, ui: uiMode };
 try {
   if (!modes[mode]) throw new Error(`unknown mode ${mode}`);
   await modes[mode]();

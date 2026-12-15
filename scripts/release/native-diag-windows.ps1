@@ -75,6 +75,47 @@ function Get-Port($probe) {
   return $null
 }
 
+
+function Native-Snapshot($proc, $name, [string] $message = "") {
+  # Facts that need no CDP: is the shell alive, did it start its sidecar, which port, did WebView2 get the CDP flag.
+  $r = [ordered]@{}
+  $side = $null; $port = $null
+  for ($i = 0; $i -lt 60 -and -not $port; $i++) {
+    Start-Sleep -Seconds 1
+    $side = Get-Tree $proc.Id | Where-Object { $_.name -eq "micro-agent.exe" -and $_.ppid -eq $proc.Id } | Select-Object -First 1
+    if ($side) {
+      $l = Get-NetTCPConnection -State Listen -OwningProcess $side.pid -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq "127.0.0.1" } | Select-Object -First 1
+      if ($l) { $port = [int]$l.LocalPort }
+    }
+  }
+  $proc.Refresh()
+  $r.shell_alive = -not $proc.HasExited
+  if ($proc.HasExited) { $r.shell_exit_code = $proc.ExitCode }
+  $tree = Get-Tree $proc.Id
+  $r.tree = @($tree | ForEach-Object { "$($_.name)#$($_.pid)<$($_.ppid)" })
+  $r.sidecar_pid = if ($side) { $side.pid } else { $null }
+  $r.sidecar_port = $port
+  $treeIds = @($tree | ForEach-Object { [int]$_.pid })
+  $wv = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "msedgewebview2.exe" -and ($treeIds -contains [int]$_.ProcessId) })
+  $browser = $wv | Where-Object { $_.CommandLine -notmatch "--type=" } | Select-Object -First 1
+  $r.webview_processes = $wv.Count
+  $r.webview_cdp_flag = if ($browser) { [bool]($browser.CommandLine -match "remote-debugging-port") } else { $null }
+  $args0 = if ($browser) { [string]($browser.CommandLine -replace '^"[^"]*"\s*', '') } else { "" }
+  $r.webview_browser_args = if ($args0.Length -gt 500) { $args0.Substring(0, 500) } else { $args0 }
+  $cdpListen = Get-NetTCPConnection -State Listen -LocalPort $Cdp -ErrorAction SilentlyContinue | Select-Object -First 1
+  $r.cdp_port_listening_pid = if ($cdpListen) { [int]$cdpListen.OwningProcess } else { $null }
+  Write-Host ("[native $name] " + ($r | ConvertTo-Json -Compress -Depth 5))
+  if ($port) {
+    $more = @("--base", "http://127.0.0.1:$port")
+    if ($message) { $more += @("--message", $message) }
+    $json = Join-Path $Out "$name-direct.json"
+    $env:NVIDIA_API_KEY = $Key
+    try { & node $Probe direct --out $json @more | Out-Host } finally { $env:NVIDIA_API_KEY = $null }
+  }
+  $r.port = $port
+  return $r
+}
+
 function Stop-App($proc, $name) {
   $tree = Get-Tree $proc.Id
   $closed = $proc.CloseMainWindow()
@@ -91,11 +132,11 @@ function Stop-App($proc, $name) {
   return $r
 }
 
-function Run-Scenario($name, $dir, [hashtable] $envs, [scriptblock] $body) {
+function Run-Scenario($name, $dir, [hashtable] $envs, [scriptblock] $body, [string] $message = "") {
   Write-Host "=== scenario $name ==="
   $s = [ordered]@{ dir = $dir; env = @($envs.Keys) }
   $proc = Start-App $dir $envs
-  try { & $body $s $proc }
+  try { $s.native = Native-Snapshot $proc $name $message; & $body $s $proc }
   catch { $s.error = "$_" }
   $s.exit = Stop-App $proc $name
   $summary.scenarios[$name] = $s
@@ -114,6 +155,7 @@ Run-Scenario "s1-fresh" $dir @{} {
   $s.page_verdict = $page.verdict
   $null = Invoke-Probe "ui" "s1-fresh"
   $port = Get-Port $page
+  if (-not $port) { $port = $s.native.port }
   $s.port = $port
   if ($port) {
     $sel = Invoke-RestMethod -Method Post -ContentType "application/json" -Body '{"id":"reference-mcp"}' "http://127.0.0.1:$port/v1/profile/select"
@@ -140,8 +182,12 @@ if ($hasKey) {
     if ($side) {
       Stop-Process -Id $side.pid -Force
       $null = Invoke-Probe "recovery" "s3-existing-run-recovery"
+      Start-Sleep -Seconds 5
+      $proc.Refresh()
+      $s.after_sidecar_kill = [ordered]@{ shell_alive = -not $proc.HasExited; tree = @(Get-Tree $proc.Id | ForEach-Object { "$($_.name)#$($_.pid)<$($_.ppid)" }) }
+      Write-Host ("[native after_sidecar_kill] " + ($s.after_sidecar_kill | ConvertTo-Json -Compress))
     }
-  }
+  } -message "What is 18% of 1250?"
 }
 
 # S4 stale MCPILOT_HOME (user env left from rc.2 instructions) pointing at a folder without MCPilot.
@@ -151,7 +197,7 @@ Run-Scenario "s4-stale-mcpilot-home" $dir (@{ MCPILOT_HOME = $stale } + $keyEnv)
   param($s, $proc)
   $null = Invoke-Probe "page" "s4-stale-mcpilot-home"
   if ($hasKey) { $null = Invoke-Probe "run" "s4-stale-mcpilot-home" @("--message", "What is 18% of 1250?") }
-}
+} -message $(if ($hasKey) { "What is 18% of 1250?" } else { "" })
 
 # S5 upgrade: data written by the older RC (key saved in Settings, reference-mcp selected), then this RC on it.
 if ($UpgradeFromZip -and (Test-Path -LiteralPath $UpgradeFromZip)) {
@@ -160,6 +206,7 @@ if ($UpgradeFromZip -and (Test-Path -LiteralPath $UpgradeFromZip)) {
     param($s, $proc)
     $page = Invoke-Probe "page" "s5a-previous-rc-setup"
     $port = Get-Port $page
+    if (-not $port) { $port = $s.native.port }
     if ($port) {
       if ($hasKey) {
         $body = @{ env = @{ NVIDIA_API_KEY = $Key } } | ConvertTo-Json -Compress
@@ -175,9 +222,14 @@ if ($UpgradeFromZip -and (Test-Path -LiteralPath $UpgradeFromZip)) {
     param($s, $proc)
     $null = Invoke-Probe "page" "s5b-upgraded"
     if ($hasKey) { $null = Invoke-Probe "run" "s5b-upgraded" @("--message", "What is 18% of 1250?") }
-  }
+  } -message $(if ($hasKey) { "What is 18% of 1250?" } else { "" })
 }
 
 $summary.finished = (Get-Date).ToString("o")
 $summary | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8 (Join-Path $Out "summary.json")
 Write-Host "summary written"
+# Artifacts may be unreadable for the reviewer; put the exit/cleanup facts in the log too (no secrets in summary).
+foreach ($k in $summary.scenarios.Keys) {
+  $e = $summary.scenarios[$k].exit
+  Write-Host ("[exit $k] " + ([ordered]@{ shell_exited = $e.shell_exited; product_children_left = @($e.product_children_left | ForEach-Object { "$($_.name)#$($_.pid)" }); webview_children_left = $e.webview_children_left; error = $summary.scenarios[$k].error } | ConvertTo-Json -Compress))
+}
