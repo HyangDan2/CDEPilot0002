@@ -6,6 +6,8 @@ WO-MA-R10-0001 Rev.01 · 제품 1.0.0-rc.2 · 계약 1.1.0 · 엔진 CHAI (QBPil
 
 Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번호를 rc.2로 올렸습니다(9장). rc.1 Draft는 이 수정 전 번들이라 쓰지 않습니다.
 
+**PO UAT 1차 리뷰(2026-12-15): rc.2 불합격, rc.3 필요.** 데스크톱 프로필 전환이 IPC 오류로 막히는 High 결함 1건과 결함 2건이 나왔고, PO가 화면 디자인 변경을 요청했습니다(11장).
+
 판정 원칙: Mock 결과는 Live PASS로 올리지 않았고, CI 빌드 성공은 실제 GUI PASS로 세지 않았으며, Deferred는 PASS로 집계하지 않았습니다.
 
 ## 1. 게이트 결과
@@ -153,7 +155,7 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 
 ## 7. 잔여 결함과 알려진 제한
 
-결함: Critical 0, High 0, Medium 0.
+결함(엔지니어링 QA 시점): Critical 0, High 0, Medium 0. PO UAT 1차에서 나온 결함은 11장에 따로 적었습니다.
 
 | 구분 | 내용 |
 |---|---|
@@ -215,3 +217,53 @@ AC-01~08 준수: 위반 없음. 엔진 수정은 모두 패치 파일로 추적�
 14. **Physical UAT Deferred:** PKG-09→UAT-01, PKG-10→UAT-13, PKG-11→UAT-14 (6장).
 15. **PO UAT 절차:** 8장. Live 검증 기록은 9장.
 16. **후속 제품 파생:** 엔진은 그대로 두고 프로필 폴더(설정, 시스템 프롬프트, 로고, MCP 프리셋, 도구 허용 목록)만 새로 만들어 검증 후 배포합니다. 절차는 `USER_AND_CUSTOMIZATION_GUIDE.md` 6장.
+
+## 11. PO UAT 1차 리뷰 결과 (rc.2, 2026-12-15)
+
+대상: Draft `v1.0.0-rc.2`의 `MicroAgent-1.0.0-rc.2-windows-x64-portable.zip`, PO의 Windows PC. 아래 내용은 PO가 직접 보고한 것과 그 보고를 바탕으로 한 원인 분석입니다. 이 리뷰에서 제품 코드와 Draft는 바꾸지 않았습니다.
+
+**판정: rc.2 불합격, rc.3 필요.** 필수 시나리오 UAT-10(프로필 변경)이 데스크톱에서 오류로 막힙니다. UAT는 진행 중이고 정식 릴리스 승격은 하지 않습니다.
+
+### 11.1 PO가 확인한 것
+
+| 항목 | 결과 | 근거 |
+|---|---|---|
+| 번들 받기 | 확인 | 포터블 zip은 Draft 페이지 아래 Assets에서 "Show all 24 assets"를 눌러야 보임. Draft는 저장소 쓰기 권한이 있는 계정으로 로그인해야 보임 |
+| UAT-01 앱 실행과 화면 | 실행·화면 표시 확인 | PO가 채팅 화면, 설정, 프로필 전환, 첨부를 써 본 보고로 판단. 종료 후 프로세스 잔존과 재실행 시 기록 유지는 보고 없음 |
+| UAT-10 프로필 변경 | **FAIL** | 프로필을 고르면 "chai restart backend IPC 실패" |
+| UAT-06 MCPilot 연동 | 미완료 | `MCPILOT_HOME`이 없어 MCP 서버가 건너뛰어짐(정상 동작, 11.2의 2번) |
+| UAT-07 첨부 분석 | FAIL(reference-mcp) | 텍스트 첨부를 읽지 못함(11.2의 3번) |
+| UAT-12 Compact UI 사용성 | **FAIL(디자인)** | 사용자 입력이 말풍선으로 나오는 모양이 보기 좋지 않음, 도구 호출 표시 방식도 바꿔야 함. HDAI 화면을 참고해 바꾸자는 PO 의견 |
+
+### 11.2 결함과 원인
+
+| No | 내용 | 심각도 | 원인 | 우회 | rc.3 수정안 |
+|---|---|---|---|---|---|
+| 1 | 데스크톱에서 프로필을 바꾸면 "chai restart backend IPC 실패" | High (UAT-10 차단) | 설정 화면(`apps/web/src/micro/Settings.tsx`)이 프로필 선택 뒤 `chai_restart_backend`를 부름. 업스트림 CHAI 셸은 이 명령을 오류 복구 화면에서만 허용(FIX-05)해 일반 화면 호출을 `ipc_origin_denied`로 거부. CI에 실화면이 없어 잡지 못함 | 선택은 오류 전에 이미 저장됨. 앱을 완전히 껐다 켜면 적용 | 데스크톱에서는 재시작 명령을 부르지 않고 "앱을 다시 시작하면 적용됩니다"로 안내. 셸의 보안 경계는 그대로 둠 |
+| 2 | reference-mcp에서 "mcp server 'mcpilot' skipped: a ${VAR} it references is not set" | 결함 아님(사용성 Medium) | `MCPILOT_HOME`이 없을 때의 정상 동작. 이 값은 시작 시 OS 환경변수에서만 읽고, exe 옆 `.env`나 설정 화면으로는 들어가지 않음(reference-mcp는 설정도 잠김). general 프로필은 MCP를 쓰지 않아 영향 없음 | 시작 메뉴 "시스템 환경 변수 편집" → 사용자 변수 `MCPILOT_HOME` = MCPilot0001 폴더 → 앱 재실행. Node.js 필요, MCPilot0001 `9ba9064`을 `npm ci && npm run build`로 빌드(`apps/server/dist/main.js`) | exe 옆 `.env`에서도 `MCPILOT_HOME`을 읽게 하고, 안내서에 Windows 절차 추가 |
+| 3 | reference-mcp에서 텍스트 첨부를 못 읽음 | Medium | 텍스트 첨부는 `/uploads/`에 넣고 `read_file`로 읽는 구조인데, reference-mcp의 도구 허용 목록에 `read_file`이 없음. 이미지 첨부는 메시지에 바로 실려 정상. general은 `read_file` 허용 | general 프로필에서 첨부 사용 | reference-mcp 허용 목록에 `read_file`(읽기 전용) 추가 |
+
+참고: 첨부 형식은 원래부터 이미지(png, jpeg, webp, gif)와 텍스트(txt, md, csv, json)만 받습니다. PDF·Word는 업스트림과 같은 정책으로 거부합니다.
+
+### 11.3 화면 개선 요청 (PO 의견, 승인 필요)
+
+| 항목 | PO 의견 | 제안 |
+|---|---|---|
+| 사용자 입력 표시 | 말풍선 모양이 보기 좋지 않음 | HDAI 프런트엔드의 메시지 표시 방식을 참고해 사용자 입력 표시를 다시 설계 |
+| 도구 호출 표시 | 표시 방식을 바꿔야 함 | HDAI의 도구 실행 표시를 참고해 다시 설계. WO의 UI 원칙(단일행 간결 표시)은 유지 |
+
+진행 방식 제안: HDAI 저장소(AGPilot0005, AGPilot0017)의 프런트엔드를 읽기 전용으로 조사해, 코드를 가져오면 `upstream/manifest.json`에 출처와 패치를 기록하고(AC-02, AC-08), 모양만 참고하면 그렇게 적습니다. 엔진과 계약은 바꾸지 않습니다. 화면 범위가 RC 수정보다 커지므로 rc.3에 넣을지 PO 결정이 필요합니다.
+
+### 11.4 아직 하지 않은 UAT
+
+UAT-01의 종료·재실행 확인, UAT-02 웹 접속, UAT-03 Provider 설정, UAT-04 대화·스트리밍, UAT-05 다단계 업무, UAT-06 MCPilot 연동(Live 모델로는 아직 아무도 확인하지 않음), UAT-08 기록·세션 복원, UAT-09 중지·오류 복구, UAT-11 권한, UAT-13 폐쇄망 설치, UAT-14 OS 대화상자·수명주기. UAT-07은 general 프로필에서 다시 확인이 필요합니다.
+
+### 11.5 rc.3 제안 범위
+
+1. 결함 1: 데스크톱 프로필 전환을 재시작 안내로 변경(필수).
+2. 결함 3: reference-mcp에 `read_file` 추가.
+3. 결함 2: `MCPILOT_HOME`을 exe 옆 `.env`에서도 읽기, 안내서에 Windows 절차 추가.
+4. 화면 개선(PO 승인 시): HDAI를 참고한 사용자 입력 표시와 도구 호출 표시.
+5. 위 수정 뒤 CI·Live 테스트·release-rc를 다시 돌려 Draft `v1.0.0-rc.3` 생성, 이번에 나온 항목은 PO가 다시 확인.
+
+남은 UAT를 rc.2로 계속 진행할지, rc.3를 받은 뒤 한 번에 진행할지는 PO 결정 사항입니다. 1~3번은 남은 UAT 항목 대부분에 영향을 주지 않습니다.
