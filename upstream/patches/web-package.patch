@@ -1,5 +1,5 @@
 diff --git a/package-lock.json b/package-lock.json
-index 69221373c8f7047790007d4ce762d096adada755..727995c68a3c4ae1f01d3bd4273c21809cf50edb 100644
+index 69221373c8f7047790007d4ce762d096adada755..0cc31ade7955b46b0525bc2d34833f702f2458c6 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -1,12 +1,12 @@
@@ -7,7 +7,7 @@ index 69221373c8f7047790007d4ce762d096adada755..727995c68a3c4ae1f01d3bd4273c2180
 -  "name": "@qbpilot/chai-web",
 -  "version": "0.3.0",
 +  "name": "@cdepilot/micro-agent-web",
-+  "version": "1.0.0-rc.4",
++  "version": "1.0.0-rc.5",
    "lockfileVersion": 3,
    "requires": true,
    "packages": {
@@ -15,7 +15,7 @@ index 69221373c8f7047790007d4ce762d096adada755..727995c68a3c4ae1f01d3bd4273c2180
 -      "name": "@qbpilot/chai-web",
 -      "version": "0.3.0",
 +      "name": "@cdepilot/micro-agent-web",
-+      "version": "1.0.0-rc.4",
++      "version": "1.0.0-rc.5",
        "dependencies": {
          "@assistant-ui/react": "0.15.38",
          "@assistant-ui/react-markdown": "0.14.26",
@@ -29,7 +29,7 @@ index 69221373c8f7047790007d4ce762d096adada755..727995c68a3c4ae1f01d3bd4273c2180
        "license": "ISC",
        "peerDependencies": {
 diff --git a/package.json b/package.json
-index 335cd2c760597f54e9ed2b1c8aff52ef91816ace..32f3654dcc941805390fdfcd54b75f428b34646f 100644
+index 335cd2c760597f54e9ed2b1c8aff52ef91816ace..50698e667a3c889add176bfa94f89a3c3fdf0790 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,7 +1,7 @@
@@ -38,7 +38,7 @@ index 335cd2c760597f54e9ed2b1c8aff52ef91816ace..32f3654dcc941805390fdfcd54b75f42
 +  "name": "@cdepilot/micro-agent-web",
    "private": true,
 -  "version": "0.3.0",
-+  "version": "1.0.0-rc.4",
++  "version": "1.0.0-rc.5",
    "type": "module",
    "scripts": {
      "dev": "vite",

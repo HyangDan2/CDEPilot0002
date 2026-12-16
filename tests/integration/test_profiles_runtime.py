@@ -266,7 +266,12 @@ def test_mcpilot_home_from_dotenv_wins_over_bundled_runtime(tmp_path):
     node.write_text("", encoding="utf-8")
     r = _mcp_probe(tmp_path, {"MICRO_NODE": str(node)}, dotenv=f"MCPILOT_HOME={other}\n")
     srv = r["servers"]["mcpilot"]
-    assert srv["command"] == str(node) and r["warnings"] == [], r
+    assert srv["command"] == str(node), r
+    # rc.5 P2-A: a working override still wins, but it is named when it replaces a bundled runtime.
+    assert not any("not usable" in w for w in r["warnings"]), r
+    if (ROOT / "runtime/mcpilot/apps/server/dist/main.js").is_file():
+        assert any(w.startswith("MCPILOT_HOME from Settings/.env") and "instead of the bundled runtime" in w
+                   for w in r["warnings"]), r
     assert srv["args"][0] == f"{other}/apps/server/dist/main.js"
     assert _mcp_probe(tmp_path / "env", {"MCPILOT_HOME": env_home, "MICRO_NODE": str(node)},
                       dotenv=f"MCPILOT_HOME={other}\n")["servers"]["mcpilot"]["args"][0] \

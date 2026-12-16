@@ -701,6 +701,12 @@
       "purpose": "an empty environment variable no longer hides a value saved in Settings (WO-MA-R10-UAT-HF01 FIX-05 precedence): Windows diagnostic s5b showed a saved NVIDIA_API_KEY ignored and runs failing with 401"
     },
     {
+      "id": "MA-P08",
+      "module": "common-engine/chai_host",
+      "file": "mcp.py",
+      "purpose": "rc.5 (WO-MA-R10-MCP-P0-DIAG-01 P1): when a stdio MCP probe fails, the same command is started once on its own (SDK default environment, same args/cwd, stdin open, stopped after 6 s) and its exit code, Fatal code, stderr tail, launch error and Node version are returned as probe.diagnosis and summarised in the error, so Settings > MCP shows the cause instead of a bare 'Connection closed'"
+    },
+    {
       "id": "MW-P01",
       "module": "web-adapter/chai",
       "file": "branding.ts",
@@ -716,7 +722,7 @@
       "id": "MW-P03",
       "module": "web-package",
       "file": "package.json, package-lock.json",
-      "purpose": "package name @cdepilot/micro-agent-web and version 1.0.0-rc.4"
+      "purpose": "package name @cdepilot/micro-agent-web and version 1.0.0-rc.5"
     },
     {
       "id": "MW-P04",
