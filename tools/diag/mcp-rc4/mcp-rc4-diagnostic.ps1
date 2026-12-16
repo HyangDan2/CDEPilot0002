@@ -438,6 +438,11 @@ if (-not $d02ok -and -not $d02.stdout) {
 } else {
   $suite = Helper-Suite $Resources $NodeExe $BundleRoot 'main'
   $inv = $suite.inventory
+  if ($inv -and $inv.canonical -and $inv.canonical.node) {
+    # A subst/mapped/short-name path resolves to another real path; mask it too.
+    $realRoot = "$($inv.canonical.node)" -ireplace '\\sidecar\\micro-agent\\_internal\\runtime\\node\\node\.exe$', ''
+    if ($realRoot -ine $BundleRoot) { Add-Mask $realRoot '<BUNDLE_REAL>' }
+  }
   if (-not $inv) { Set-Test 'D04' 'FAIL' @{ reason = 'helper did not produce a result'; run = $suite.inventory_run } }
   else {
     $nodeView = @{}

@@ -59,12 +59,16 @@ async function inventory(resources) {
   const nodeExe = join(resources, 'runtime', 'node', process.platform === 'win32' ? 'node.exe' : 'node');
   // The backend builds MICRO_NODE / MCPILOT_HOME from resources_root().resolve() (paths.py), i.e. the canonical path.
   try { res.canonical = { node: realpathSync.native(nodeExe), main: realpathSync.native(mainJs) }; } catch (e) { res.canonical = { error: errInfo(e) }; }
+  // Check the path the product really uses: the backend passes the canonical (resolved) path to node.
+  const mainForChecks = res.canonical.main || mainJs;
+  res.d04.checked_path = res.canonical.main ? 'canonical path, as the backend passes it' : 'given path';
+  res.d04.given_path_differs_from_canonical = res.canonical.main ? !samePath(res.canonical.main, mainJs) : null;
   try {
     // Node turns the entry script into import.meta.url through its JS realpath (symlinks only).
-    const entryJs = realpathSync(mainJs);
-    const entryNative = realpathSync.native(mainJs);
-    check('entry_realpath', true, { entry_logical: mainJs, entry_js_realpath: entryJs, entry_native_realpath: entryNative,
-      js_equals_logical: samePath(entryJs, mainJs), native_equals_logical: samePath(entryNative, mainJs) });
+    const entryJs = realpathSync(mainForChecks);
+    const entryNative = realpathSync.native(mainForChecks);
+    check('entry_realpath', true, { entry_logical: mainForChecks, entry_js_realpath: entryJs, entry_native_realpath: entryNative,
+      js_equals_logical: samePath(entryJs, mainForChecks), native_equals_logical: samePath(entryNative, mainForChecks) });
     const assets = join(dirname(entryJs), 'platform-assets');
     const catalogPath = resolve(join(assets, 'catalog.json'));
     const root = dirname(catalogPath);
