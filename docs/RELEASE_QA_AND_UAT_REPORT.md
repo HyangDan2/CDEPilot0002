@@ -409,24 +409,24 @@ PO 요청("macOS로도 빌드 해주라")으로 rc.4 Draft에 macOS 데스크톱
 
 | 항목 | Intel (x64) | Apple silicon (arm64) |
 |---|---|---|
-| 빌드·임시 서명·`codesign --verify --deep --strict` | PASS | 미완(13.1) |
-| Gatekeeper `spctl` | 거부(서명 없는 빌드라 예상대로) | |
-| 헤드리스 번들 스모크(스크립트 Mock Provider) | PASS | |
-| m1 새 데이터, 기본 프로필: 앱 실행, 백엔드 기동, healthz | PASS | |
-| m2 reference-mcp, 키 없음, 채팅 전: MCPilot 연결, 도구 6개 | PASS | |
-| m3 키 있음: `mcpilot_calculator_percentage` 실제 호출 → 225 | PASS | |
-| m4 없는 `MCPILOT_HOME`: 번들 MCPilot 사용 → 225 | PASS | |
-| 종료(AppleScript 종료, SIGTERM) 후 남은 프로세스 | 4개 시나리오 모두 0 | |
+| 빌드·임시 서명·`codesign --verify --deep --strict` | PASS | PASS (Mach-O arm64) |
+| Gatekeeper `spctl` | 거부(서명 없는 빌드라 예상대로) | 거부(예상대로) |
+| 헤드리스 번들 스모크(스크립트 Mock Provider) | PASS | PASS |
+| m1 새 데이터, 기본 프로필: 앱 실행, 백엔드 기동, healthz | PASS | PASS |
+| m2 reference-mcp, 키 없음, 채팅 전: MCPilot 연결, 도구 6개 | PASS | PASS |
+| m3 키 있음: `mcpilot_calculator_percentage` 실제 호출 → 225 | PASS | PASS |
+| m4 없는 `MCPILOT_HOME`: 번들 MCPilot 사용 → 225 | PASS | PASS |
+| 종료(AppleScript 종료, SIGTERM) 후 남은 프로세스 | 4개 시나리오 모두 0 | 4개 시나리오 모두 0 |
 
-근거: GitHub macOS 러너(macOS 15.8.3)에서 실제 `.app` 실행 파일을 띄워 앱이 직접 띄운 백엔드에 HTTP로 확인했습니다(`native-check-macos-*.txt`). Intel은 release-macos run 49573400989입니다. 창 안의 WKWebView 화면과 Tauri IPC는 러너에서 볼 수 없어 PO 실기 확인 항목입니다(Windows와 같은 처리).
+근거: GitHub macOS 러너(macOS 15.8.3)에서 실제 `.app` 실행 파일을 띄워 앱이 직접 띄운 백엔드에 HTTP로 확인했습니다(`native-check-macos-*.txt`). Intel은 release-macos run 49573400989(beta `c29c28f`, macOS 15.8.3), Apple silicon은 run 49761865140(beta `00ea406`, macOS 26 arm64 러너)입니다. 창 안의 WKWebView 화면과 Tauri IPC는 러너에서 볼 수 없어 PO 실기 확인 항목입니다(Windows와 같은 처리).
 
 점검 중 확인한 사항: 앱 경로 중간에 심볼릭 링크가 있으면 Tauri 보안 검사로 실행되지 않습니다(`/var/...` 임시 폴더에서 재현). 응용 프로그램 폴더나 다운로드 폴더처럼 링크가 없는 경로에서는 정상입니다. D02 문제 해결에 적었습니다.
 
 ### 13.1 Apple silicon 빌드
 
-**아직 Draft에 없음 (GitHub 러너 부족).** GitHub의 Apple silicon 호스티드 러너(macos-15, macos-14, macos-latest)가 2026-12-15에 다섯 번 배정되지 않아 작업이 자동 취소됐습니다("not acquired by Runner … capacity constraints"). 러너가 배정된 한 번(빌드 `efa7580a`)에서는 앱이 실행되고 백엔드와 MCPilot이 떴지만, 그때 점검 스크립트 버그로 MCP 확인을 건너뛰어 PASS로 세지 않았습니다.
+**2026-12-16 Draft에 추가 (PASS).** 12-15에는 GitHub의 Apple silicon 러너가 배정되지 않아 여러 번 자동 취소됐습니다("not acquired by Runner … capacity constraints"). 12-16 재시도(release-macos run 49761865140, `arch=arm64`, `attach_to_draft=true`)에서 러너가 배정됐고, Intel과 같은 점검을 모두 통과한 뒤에만 Draft에 붙었습니다(`MicroAgent-1.0.0-rc.4-macos-arm64.zip`, SHA-256 `efa8537e…`, 헤드리스 `darwin-arm64`, `native-check-macos-arm64.txt`). 이미 첨부된 Windows·Linux·Intel 파일은 바뀌지 않았습니다.
 
-그동안은 Intel 앱(`macos-x64`)을 Apple silicon Mac에서 Rosetta 2로 쓸 수 있습니다(처음 실행 때 macOS가 Rosetta 설치를 물어볼 수 있음). 네이티브 빌드는 `release-macos.yml`을 `arch=arm64`, `attach_to_draft=true`로 다시 실행하면 같은 점검을 통과한 경우에만 Draft에 추가됩니다. 이미 첨부된 Intel 파일은 바뀌지 않습니다.
+GitHub 러너가 없을 때를 위해 사용자 Mac에서 같은 빌드와 점검을 돌리는 `scripts/release/build-macos-local.sh`를 beta에 추가했습니다.
 
 ### 13.2 PO macOS 확인 (Mac에서)
 
