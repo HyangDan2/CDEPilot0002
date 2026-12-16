@@ -171,6 +171,10 @@ jobs:
     # Apple silicon + Intel "Micro Agent.app" (ad-hoc signed, not notarized); see release-macos.yml.
     uses: ./.github/workflows/release-macos.yml
     secrets: inherit
+    # The called workflow declares an attach-to-draft job with contents: write (it runs only on its own
+    # dispatch); a caller limited to contents: read cannot start it at all (run 49789775674: startup_failure).
+    permissions:
+      contents: write
 
   draft-release:
     needs: [windows, linux, macos]
