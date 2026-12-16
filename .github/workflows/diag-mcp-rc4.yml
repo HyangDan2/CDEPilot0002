@@ -1,0 +1,137 @@
+name: diag-mcp-rc4
+# WO-MA-R10-MCP-P0-DIAG-01: checks that tools/diag/mcp-rc4 (offline MCP diagnostic) runs on Windows and points at the
+# right layer, using the unmodified rc.4 Windows x64 portable from its Draft release plus fault injection.
+# This is engineering verification of the tool on a GitHub-hosted runner, NOT a closed-network PASS.
+# contents: write is needed only to read Draft release assets; this job never writes to the repo or the release.
+on:
+  push:
+    branches: ["diag/mcp-p0-diag-*"]
+    paths: [".github/workflows/diag-mcp-rc4.yml", "tools/diag/mcp-rc4/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: diag-mcp-rc4-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  RELEASE_ID: "483251355"   # v1.0.0-rc.4 Draft (build bb58c09)
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout (sha256 repository)
+        shell: bash
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q --object-format=sha256 .
+          git config core.autocrlf false
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+          git config --unset-all http.https://github.com/.extraheader
+      - name: Download rc.4 portable (Draft asset) and verify sha256
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p diag-in
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq '.assets[] | select(.name|endswith("windows-x64-portable.zip")) | .id')
+          gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/$id" > diag-in/rc4.zip
+          have=$(sha256sum diag-in/rc4.zip | cut -d' ' -f1)
+          echo "sha256=$have"
+          [ "$have" = "0e579dbd4b9bae3317aab20a63192ff8f2f9c37d9739fe8759085444edc18113" ]
+      - name: Prepare scenario bundles
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive -LiteralPath diag-in\rc4.zip -DestinationPath C:\d\base
+          $src = (Get-ChildItem C:\d\base -Recurse -Filter MicroAgent.exe | Select-Object -First 1).DirectoryName
+          "base bundle: $src"
+          foreach ($s in 's0','s1','s2','s3','s4','s5') {
+            New-Item -ItemType Directory -Force "C:\d\$s" | Out-Null
+            Copy-Item -Recurse $src "C:\d\$s\MicroAgent"
+            Copy-Item tools\diag\mcp-rc4\mcp-rc4-diagnostic.ps1, tools\diag\mcp-rc4\mcp-rc4-diagnostic-helper.mjs "C:\d\$s\MicroAgent\"
+          }
+          $mods = 'sidecar\micro-agent\_internal\runtime\mcpilot\apps\server\dist\platform-assets\modules'
+          # S1: one module file missing (what a path-too-long extraction leaves behind)
+          $f1 = Get-ChildItem "C:\d\s1\MicroAgent\$mods" -Recurse -Filter index.mjs | Where-Object { $_.FullName -match 'text' } | Select-Object -First 1
+          Remove-Item -LiteralPath $f1.FullName; "S1 removed: $($f1.FullName)"
+          # S2: one module file changed by a few bytes (what a content filter/DRM rewrite looks like)
+          $f2 = Get-ChildItem "C:\d\s2\MicroAgent\$mods" -Recurse -Filter index.mjs | Where-Object { $_.FullName -match 'text' } | Select-Object -First 1
+          Add-Content -LiteralPath $f2.FullName -Value '// changed'; "S2 changed: $($f2.FullName)"
+          # S3: stale MCPILOT_HOME override pointing at another MCPilot that cannot start
+          New-Item -ItemType Directory -Force C:\d\stub\apps\server\dist | Out-Null
+          Set-Content C:\d\stub\apps\server\dist\main.js "process.stderr.write('Fatal: STUB_NOT_THE_BUNDLED_SERVER\n'); process.exit(78);"
+          # S4: same bundle reached through a subst drive letter
+          subst X: C:\d\s4
+      - name: Run scenarios (Windows PowerShell 5.1)
+        shell: pwsh
+        run: |
+          $run = {
+            param($name, $root, $extra, $envName, $envValue, $clm)
+            $ps = Join-Path $root 'mcp-rc4-diagnostic.ps1'
+            $out = "C:\d\out\$name"
+            $cmd = "& '$ps' -BundleRoot '$root' -OutDir '$out' $extra"
+            if ($clm) { $cmd = "`$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; " + $cmd }
+            if ($envName) { [Environment]::SetEnvironmentVariable($envName, $envValue, 'Process') }
+            $t0 = Get-Date
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $cmd | Out-Host
+            "== $name exit=$LASTEXITCODE seconds=$([int]((Get-Date)-$t0).TotalSeconds)"
+            if ($envName) { [Environment]::SetEnvironmentVariable($envName, $null, 'Process') }
+          }
+          & $run 's0-baseline' 'C:\d\s0\MicroAgent' '' $null $null $false
+          & $run 's1-missing-module-file' 'C:\d\s1\MicroAgent' '' $null $null $false
+          & $run 's2-changed-module-file' 'C:\d\s2\MicroAgent' '-SkipPathParity' $null $null $false
+          & $run 's3-stale-mcpilot-home' 'C:\d\s3\MicroAgent' '-SkipPathParity' 'MCPILOT_HOME' 'C:\d\stub' $false
+          & $run 's4-subst-drive' 'X:\MicroAgent' '-SkipPathParity' $null $null $false
+          & $run 's5-constrained-language' 'C:\d\s5\MicroAgent' '-SkipPathParity' $null $null $true
+      - name: Check results against expectations
+        shell: pwsh
+        run: |
+          $fail = 0
+          function Ev($n) { Get-Content "C:\d\out\$n\MCP_RC4_DIAGNOSTIC_EVIDENCE.json" -Raw | ConvertFrom-Json }
+          function Expect($n, $what, $cond) { if ($cond) { "PASS  $n  $what" } else { "FAIL  $n  $what"; $script:fail++ } }
+          function St($e, $id) { $e.tests.$id.status }
+          $e = Ev 's0-baseline'
+          foreach ($id in 'D01','D02','D04','D05','D06','D07','D08','D09','D12','D14') { Expect 's0' "$id PASS" ((St $e $id) -eq 'PASS') }
+          Expect 's0' 'no first failure' (-not $e.verdict.first_failure)
+          Expect 's0' 'D10 NOT-RUN (app not running)' ((St $e 'D10') -eq 'NOT-RUN')
+          Expect 's0' 'no process left' (@($e.cleanup.left_running_before_final_stop).Count -eq 0)
+          $e = Ev 's1-missing-module-file'
+          Expect 's1' 'D01 FAIL' ((St $e 'D01') -eq 'FAIL')
+          Expect 's1' 'D05 FAIL' ((St $e 'D05') -eq 'FAIL')
+          Expect 's1' 'D12 FAIL' ((St $e 'D12') -eq 'FAIL')
+          Expect 's1' 'first failure D01' ($e.verdict.first_failure -eq 'D01')
+          "      s1 MCPilot codes: $($e.verdict.mcpilot_fatal_codes -join '; ')  host error: $($e.verdict.host_error_text)"
+          $e = Ev 's2-changed-module-file'
+          Expect 's2' 'D01 FAIL' ((St $e 'D01') -eq 'FAIL')
+          Expect 's2' 'D05 FAIL' ((St $e 'D05') -eq 'FAIL')
+          "      s2 MCPilot codes: $($e.verdict.mcpilot_fatal_codes -join '; ')"
+          $e = Ev 's3-stale-mcpilot-home'
+          Expect 's3' 'D03 WARN' ((St $e 'D03') -eq 'WARN')
+          Expect 's3' 'D05 PASS (bundled runtime is fine)' ((St $e 'D05') -eq 'PASS')
+          Expect 's3' 'override session FAIL' ($e.tests.'D03-override-session'.status -eq 'FAIL')
+          Expect 's3' 'D12 FAIL (backend uses the override)' ((St $e 'D12') -eq 'FAIL')
+          Expect 's3' 'first failure D12' ($e.verdict.first_failure -eq 'D12')
+          "      s3 host error: $($e.verdict.host_error_text)"
+          $e = Ev 's4-subst-drive'
+          Expect 's4' 'run completed' ($null -ne $e.verdict)
+          Expect 's4' 'subst recorded' ($e.environment.bundle_path.subst -eq $true)
+          "      s4 first failure: $($e.verdict.first_failure)  D05=$(St $e 'D05') D12=$(St $e 'D12')"
+          $e = Ev 's5-constrained-language'
+          Expect 's5' 'ran in ConstrainedLanguage' ($e.environment.language_mode -eq 'ConstrainedLanguage')
+          Expect 's5' 'no first failure' (-not $e.verdict.first_failure)
+          foreach ($n in Get-ChildItem C:\d\out -Directory) {
+            $m = Get-Content (Join-Path $n.FullName 'MCP_RC4_DIAGNOSTIC_EVIDENCE.json') -Raw
+            Expect $n.Name 'no runner user name in masked evidence' (-not ($m -match [regex]::Escape($env:USERNAME)))
+          }
+          "expectation failures: $fail"
+          if ($fail) { exit 1 }
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag-mcp-rc4-outputs
+          path: C:\d\out
+          retention-days: 14
