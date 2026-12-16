@@ -94,6 +94,15 @@ jobs:
           & $run 's3-stale-mcpilot-home' 'C:\d\s3\MicroAgent' '-SkipPathParity' 'MCPILOT_HOME' 'C:\d\stub' $false
           & $run 's4-subst-drive' 'X:\MicroAgent' '-SkipPathParity' $null $null $false
           & $run 's5-constrained-language' 'C:\d\s5\MicroAgent' '-SkipPathParity' $null $null $true
+      - name: Node-only fallback (when scripts are blocked by policy)
+        shell: pwsh
+        run: |
+          Push-Location C:\d\s0\MicroAgent
+          .\sidecar\micro-agent\_internal\runtime\node\node.exe .\mcp-rc4-diagnostic-helper.mjs all --bundle . --out C:\d\helper-all.json
+          Pop-Location
+          $j = Get-Content C:\d\helper-all.json -Raw | ConvertFrom-Json
+          "fallback: d04 first failure=$($j.inventory.d04.first_failure) session first failure=$($j.session.first_failure) tools=$(@($j.session.stages.D07.tools).Count) D08=$($j.session.stages.D08.amount)"
+          if ($j.inventory.d04.first_failure -or $j.session.first_failure -or $j.session.stages.D08.amount -ne 225) { exit 1 }
       - name: Check results against expectations
         shell: pwsh
         run: |
