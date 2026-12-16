@@ -126,6 +126,8 @@ jobs:
           $e = Ev 's4-subst-drive'
           Expect 's4' 'run completed' ($null -ne $e.verdict)
           Expect 's4' 'subst recorded' ($e.environment.bundle_path.subst -eq $true)
+          Expect 's4' 'no first failure (backend resolves subst to the real path)' (-not $e.verdict.first_failure)
+          Expect 's4' 'real path behind subst masked' (-not ((Get-Content 'C:\d\out\s4-subst-drive\MCP_RC4_DIAGNOSTIC_EVIDENCE.json' -Raw) -match [regex]::Escape('C:\\d\\s4')))
           "      s4 first failure: $($e.verdict.first_failure)  D05=$(St $e 'D05') D12=$(St $e 'D12')"
           $e = Ev 's5-constrained-language'
           Expect 's5' 'ran in ConstrainedLanguage' ($e.environment.language_mode -eq 'ConstrainedLanguage')
