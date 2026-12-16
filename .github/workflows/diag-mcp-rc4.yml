@@ -68,6 +68,8 @@ jobs:
       - name: Run scenarios (Windows PowerShell 5.1)
         shell: pwsh
         run: |
+          # The step runs in pwsh 7; give Windows PowerShell 5.1 its own module path as on a normal PC.
+          $env:PSModulePath = "$env:USERPROFILE\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules"
           $run = {
             param($name, $root, $extra, $envName, $envValue, $clm)
             $ps = Join-Path $root 'mcp-rc4-diagnostic.ps1'
@@ -136,7 +138,7 @@ jobs:
             "----- $($n.Name) SUMMARY"; Get-Content (Join-Path $n.FullName 'SUMMARY.txt')
             $x = Get-Content (Join-Path $n.FullName 'MCP_RC4_DIAGNOSTIC_EVIDENCE.json') -Raw | ConvertFrom-Json
             "----- $($n.Name) key evidence (masked)"
-            [ordered]@{ environment = $x.environment; D01 = $x.tests.D01.hint; D03 = $x.tests.D03; D05 = $x.tests.D05; D04 = $x.tests.D04.loader_checks.first_failure
+            [ordered]@{ environment = $x.environment; D01 = [ordered]@{ status = $x.tests.D01.status; hint = $x.tests.D01.hint; problems = $x.tests.D01.inventory.problems; hash_unavailable = $x.tests.D01.inventory.hash_unavailable }; D04nodeview = $x.tests.D04.files_as_node_reads_them; D03 = $x.tests.D03; D05 = $x.tests.D05; D04 = $x.tests.D04.loader_checks.first_failure
               D12 = $x.tests.D12.replay; D14 = $x.tests.D14; override = $x.tests.'D03-override-session'; cleanup = $x.cleanup; verdict = $x.verdict } | ConvertTo-Json -Depth 8
           }
           "expectation failures: $fail"

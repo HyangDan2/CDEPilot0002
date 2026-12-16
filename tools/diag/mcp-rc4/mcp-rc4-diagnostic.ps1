@@ -269,7 +269,7 @@ $E.environment = [ordered]@{
   os_caption = if ($os) { $os.Caption } else { $null }; os_version = if ($os) { $os.Version } else { $null }
   os_arch = if ($os) { $os.OSArchitecture } else { $env:PROCESSOR_ARCHITECTURE }
   powershell = "$($PSVersionTable.PSVersion)"; language_mode = "$($ExecutionContext.SessionState.LanguageMode)"
-  execution_policy = @(Get-ExecutionPolicy -List | ForEach-Object { "$($_.Scope)=$($_.ExecutionPolicy)" })
+  execution_policy = $(try { @(Get-ExecutionPolicy -List -ErrorAction Stop | ForEach-Object { "$($_.Scope)=$($_.ExecutionPolicy)" }) } catch { @('unavailable') })
   long_paths_enabled = $lp; ansi_codepage = $acp
 }
 function Path-Traits($p) {
@@ -309,7 +309,7 @@ try {
   if ($m.Success) { $expected = $m.Groups[1].Value | ConvertFrom-Json }
 } catch { }
 function Inventory($res) {
-  $rows = @(); $missing = 0; $bad = 0; $maxLen = 0
+  $rows = @(); $missing = 0; $bad = 0; $maxLen = 0; $nohash = 0; $problems = @()
   foreach ($f in $script:expected.files) {
     $full = Join-Path $res ($f.path.Replace('/', '\'))
     $row = [ordered]@{ path = $f.path; full_length = $full.Length; exists = (Test-Path -LiteralPath $full) }
@@ -317,23 +317,27 @@ function Inventory($res) {
     if ($row.exists) {
       $row.attributes = Get-Attr $full
       try { $row.sha256 = (Get-FileHash -LiteralPath $full -Algorithm SHA256 -ErrorAction Stop).Hash.ToLower() } catch { $row.hash_error = $_.Exception.Message }
-      $row.match = ($row.sha256 -eq $f.sha256)
-      if (-not $row.match) { $bad++ }
-    } else { $missing++ }
+      if ($row.sha256) {
+        $row.match = ($row.sha256 -eq $f.sha256)
+        if (-not $row.match) { $bad++; $problems += "changed: $($f.path)" }
+      } else { $row.match = $null; $nohash++ }
+    } else { $missing++; $problems += "missing: $($f.path)" }
     $rows += $row
   }
   $extra = @()
   $mods = Join-Path $res 'runtime\mcpilot\apps\server\dist\platform-assets\modules'
   if (Test-Path -LiteralPath $mods) { $extra = @(Get-ChildItem -LiteralPath $mods -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Length }) }
-  return [ordered]@{ files = $rows; missing = $missing; mismatched = $bad; max_full_path_length = $maxLen; module_paths_seen = $extra.Count }
+  return [ordered]@{ missing = $missing; mismatched = $bad; hash_unavailable = $nohash; problems = $problems; max_full_path_length = $maxLen
+    module_paths_seen = $extra.Count; files = $rows }
 }
 if (-not $expected) {
   Set-Test 'D01' 'NOT-RUN' @{ reason = 'helper file mcp-rc4-diagnostic-helper.mjs not found next to the script' }
 } else {
   $inv = Inventory $Resources
-  $d01 = if ($inv.missing -eq 0 -and $inv.mismatched -eq 0) { 'PASS' } else { 'FAIL' }
+  $d01 = if ($inv.missing -gt 0 -or $inv.mismatched -gt 0) { 'FAIL' } elseif ($inv.hash_unavailable -gt 0) { 'WARN' } else { 'PASS' }
   $hint = $null
   if ($inv.missing -gt 0 -and $inv.max_full_path_length -ge 260 -and "$lp" -ne '1') { $hint = 'files missing and full paths reach 260+ characters with LongPathsEnabled off: extraction most likely skipped them (path too long)' }
+  if ($d01 -eq 'WARN') { $hint = 'Get-FileHash is not available in this PowerShell; file contents are compared with Node in D04 instead' }
   Set-Test 'D01' $d01 @{ inventory = $inv; hint = $hint }
 }
 
@@ -445,8 +449,9 @@ if (-not $d02ok -and -not $d02.stdout) {
         if ($r.exists -and $nv -and $nv.sha256_node -and $r.sha256 -and ($nv.sha256_node -ne $r.sha256)) { $diff += $r.path }
       }
     }
-    $d04 = if ($inv.d04.first_failure) { 'FAIL' } elseif ($diff.Count) { 'FAIL' } else { 'PASS' }
-    Set-Test 'D04' $d04 @{ loader_checks = $inv.d04; node = $inv.node; canonical = $inv.canonical
+    $nodeProblems = @($inv.files | Where-Object { -not $_.match } | ForEach-Object { if ($_.exists -eq $false -or $_.error) { "missing or unreadable: $($_.path)" } else { "changed: $($_.path)" } })
+    $d04 = if ($inv.d04.first_failure -or $diff.Count -or $nodeProblems.Count) { 'FAIL' } else { 'PASS' }
+    Set-Test 'D04' $d04 @{ loader_checks = $inv.d04; node = $inv.node; canonical = $inv.canonical; files_as_node_reads_them = $nodeProblems
       content_differs_between_powershell_and_node = $diff
       hint = if ($diff.Count) { 'the same file reads differently in PowerShell and in Node: a content filter (DRM/encryption/AV) is likely changing what node.exe reads' } else { $null } }
   }
