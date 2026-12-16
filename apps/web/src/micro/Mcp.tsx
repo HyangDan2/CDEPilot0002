@@ -50,7 +50,7 @@ export function diagnosisHint(d: McpDiagnosis): string {
   return "";
 }
 
-function DiagnosisView({ d }: { d: McpDiagnosis }) {
+export function DiagnosisView({ d }: { d: McpDiagnosis }) {
   const hint = diagnosisHint(d);
   const lines = [
     d.launch_error ? `launch_error: ${d.launch_error}` : null,

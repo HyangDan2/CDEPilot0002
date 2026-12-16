@@ -360,3 +360,50 @@ def test_empty_env_key_does_not_hide_key_saved_in_settings(tmp_path, mock_llm):
         assert nv["api_key"] == "set"
     finally:
         stop(b)
+
+
+@pytest.mark.mcpilot
+@pytest.mark.skipif(not (MCPILOT and Path(MCPILOT, "apps/server/dist/main.js").is_file()),
+                    reason="MCPILOT_HOME with a built MCPilot0001 is required")
+def test_broken_mcpilot_module_cause_reaches_settings_screen(tmp_path, mock_llm):
+    """rc.5 (WO-MA-R10-MCP-P0-DIAG-01 P1): a MCPilot copy that lost one module file (diag scenario s1).
+
+    The probe error names exit 78 and Fatal INVALID_ARTIFACT_HASH, and the Settings > MCP component renders
+    that cause and the plain-language hint from the real API payload.
+    """
+    import json as _json
+    import shutil as _sh
+
+    home = tmp_path / "mcpilot copy"
+    _sh.copytree(MCPILOT, home)
+    victim = next((home / "apps/server/dist/platform-assets/modules").glob("calculator-*/index.mjs"))
+    victim.unlink()
+    b = start_real(tmp_path / "be", mock_llm, "reference-mcp", {"MCPILOT_HOME": str(home), "NVIDIA_API_KEY": ""})
+    try:
+        with b.client() as c:
+            probe = _wait_probe(c)
+            srv = probe["servers"]["mcpilot"]
+            assert probe["state"] == "failed" and not srv["connected"], probe
+            assert srv["error"].endswith("(server exit 78, Fatal: INVALID_ARTIFACT_HASH)"), srv["error"]
+            d = srv["diagnosis"]
+            assert d["exit_code"] == 78 and d["fatal"] == "INVALID_ARTIFACT_HASH" and d["runtime_version"].startswith("v"), d
+            warnings = c.get("/v1/profiles").json()["warnings"]
+            if (ROOT / "runtime/mcpilot/apps/server/dist/main.js").is_file() and Path(MCPILOT) == ROOT / "runtime/mcpilot":
+                assert any("instead of the bundled runtime" in w for w in warnings), warnings  # P2-A
+    finally:
+        stop(b)
+    web = ROOT / "apps" / "web"
+    if not (web / "node_modules" / ".bin").is_dir() or not _sh.which("node"):
+        pytest.skip("apps/web dependencies (npm ci) and node are required for the render check")
+    out = web / "node_modules" / ".cache" / "mcp-render"  # inside apps/web so react-dom resolves from node_modules
+    subprocess.run(["npx", "vite", "build", "--ssr", "tests/mcp-render.tsx", "--outDir", str(out), "--emptyOutDir",
+                    "--logLevel", "error"], cwd=web, check=True, timeout=300)
+    js = out / "mcp-render.js"
+    js.rename(out / "mcp-render.mjs")
+    payload = tmp_path / "srv.json"
+    payload.write_text(_json.dumps(srv), encoding="utf-8")
+    html = subprocess.run(["node", str(out / "mcp-render.mjs"), str(payload)], capture_output=True, text=True,
+                          timeout=60, check=True).stdout
+    assert 'data-testid="mcp-server-diagnosis"' in html and 'data-fatal="INVALID_ARTIFACT_HASH"' in html, html
+    assert "exit_code: 78" in html and "fatal: INVALID_ARTIFACT_HASH" in html and "node: v" in html, html
+    assert "MCPilot 모듈 파일이 없거나 바뀌었습니다" in html, html  # hint (ko-KR source text)
