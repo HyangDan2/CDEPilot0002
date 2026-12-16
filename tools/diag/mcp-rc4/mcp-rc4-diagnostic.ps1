@@ -126,7 +126,7 @@ function Set-Test($id, $status, $detail) {
 }
 function Save-Evidence {
   $script:E.finished = Now
-  $raw = $script:E | ConvertTo-Json -Depth 14
+  $raw = $script:E | ConvertTo-Json -Depth 10
   Set-Content -LiteralPath (Join-Path $script:LocalOnly 'evidence-unmasked.json') -Value $raw -Encoding UTF8
   Set-Content -LiteralPath (Join-Path $script:OutDir 'MCP_RC4_DIAGNOSTIC_EVIDENCE.json') -Value (Mask-Text $raw) -Encoding UTF8
 }
@@ -148,6 +148,13 @@ Say "bundle: $BundleRoot"
 Say "output: $OutDir"
 
 # ---------------------------------------------------------------- helpers
+function Read-Text($path) {
+  # Plain string only: Get-Content adds PSPath/PSProvider notes that make ConvertTo-Json (PS 5.1) walk huge object graphs.
+  if (-not (Test-Path -LiteralPath $path)) { return $null }
+  $t = Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+  if ($null -eq $t) { return '' }
+  return "$t"
+}
 function Read-Json($path) {
   if (-not (Test-Path -LiteralPath $path)) { return $null }
   try { return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
@@ -166,8 +173,8 @@ function Run-Exe($file, $argList, $timeoutSec, $tag) {
     $r.exit_code = $p.ExitCode
   } catch { $r.error = $_.Exception.Message }
   $r.duration_ms = [int]((Get-Date) - $t0).TotalMilliseconds
-  $r.stdout = if (Test-Path -LiteralPath $o) { (Get-Content -LiteralPath $o -Raw -ErrorAction SilentlyContinue) } else { $null }
-  $r.stderr = if (Test-Path -LiteralPath $e) { (Get-Content -LiteralPath $e -Raw -ErrorAction SilentlyContinue) } else { $null }
+  $r.stdout = Read-Text $o
+  $r.stderr = Read-Text $e
   if ($r.stdout -and $r.stdout.Length -gt 4000) { $r.stdout = $r.stdout.Substring(0, 4000) }
   if ($r.stderr -and $r.stderr.Length -gt 4000) { $r.stderr = $r.stderr.Substring(0, 4000) }
   return $r
@@ -198,7 +205,7 @@ function Http($method, $url, $timeout) {
     $tmp = Join-Path $script:LocalOnly ("http-" + (Get-Random -Minimum 100000 -Maximum 999999) + '.txt')
     $code = & $curl.Source -s -S --noproxy '*' -m $timeout -X $method -o $tmp -w '%{http_code}' $url 2>&1
     $r.status = "$code"
-    if (Test-Path -LiteralPath $tmp) { $r.body = Get-Content -LiteralPath $tmp -Raw -Encoding UTF8; Remove-Item -LiteralPath $tmp -Force }
+    if (Test-Path -LiteralPath $tmp) { $r.body = Read-Text $tmp; Remove-Item -LiteralPath $tmp -Force }
   } else {
     $r.via = 'Invoke-WebRequest'
     try { $w = Invoke-WebRequest -UseBasicParsing -Method $method -Uri $url -TimeoutSec $timeout; $r.status = "$($w.StatusCode)"; $r.body = $w.Content }
@@ -359,12 +366,12 @@ $data = [ordered]@{ portable_flag = (Test-Path -LiteralPath (Join-Path $BundleRo
 if ($data.exists) {
   $data.file_count = @(Get-ChildItem -LiteralPath $DataDir -Recurse -Force -File -ErrorAction SilentlyContinue).Count
   $ap = Join-Path $DataDir 'active-profile'
-  $data.active_profile = if (Test-Path -LiteralPath $ap) { (Get-Content -LiteralPath $ap -Raw).Trim() } else { $null }
+  $data.active_profile = if (Test-Path -LiteralPath $ap) { (Read-Text $ap).Trim() } else { $null }
   $data.user_profiles = @(Get-ChildItem -LiteralPath (Join-Path $DataDir 'profiles') -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
   foreach ($f in @('settings.json', '.env')) {
     $p = Join-Path $DataDir $f
     if (Test-Path -LiteralPath $p) {
-      $txt = Get-Content -LiteralPath $p -Raw -ErrorAction SilentlyContinue
+      $txt = Read-Text $p
       foreach ($k in @('MICRO_NODE', 'MCPILOT_HOME', 'MCPILOT_CATALOG', 'MCPILOT_COMPOSITION')) {
         $mm = [regex]::Match("$txt", '(?m)"?' + $k + '"?\s*[:=]\s*"?([^"\r\n,}]+)')
         if ($mm.Success) { $overrides["$k ($f)"] = @{ data_file = $mm.Groups[1].Value.Trim() } }
@@ -395,7 +402,7 @@ foreach ($k in $overrides.Keys) {
   }
 }
 $prof = Join-Path $Resources 'profiles\reference-mcp\profile.yaml'
-$profText = if (Test-Path -LiteralPath $prof) { Get-Content -LiteralPath $prof -Raw } else { '' }
+$profText = "$(Read-Text $prof)"
 $predicted = [ordered]@{ command = $NodeExe; main = $MainJs; source = 'bundled runtime' }
 foreach ($c in $ovCheck.Values) {
   if ($c.backend_would_use_it -and -not $c.is_bundled) { $predicted.source = 'override (see overrides_checked)'; $predicted.override = $c }
@@ -542,8 +549,8 @@ function Backend-Replay($sidecarExe, $dataDir, $profileArg, $tag) {
   $bundleOfSidecar = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $sidecarExe))
   $r.stray_stopped = Sweep $bundleOfSidecar $script:Started
   $r.left_running = $left
-  $errText = if (Test-Path -LiteralPath $e) { Get-Content -LiteralPath $e -Raw } else { '' }
-  $outText = if (Test-Path -LiteralPath $o) { Get-Content -LiteralPath $o -Raw } else { '' }
+  $errText = "$(Read-Text $e)"
+  $outText = "$(Read-Text $o)"
   $r.backend_log_lines = Fatal-Lines ("$errText`n$outText")
   $fm = [regex]::Match("$errText`n$outText", 'Fatal:\s*([A-Z_]+)'); $r.mcpilot_fatal_code = if ($fm.Success) { $fm.Groups[1].Value } else { $null }
   $pb = $r.mcp_probe.probe
