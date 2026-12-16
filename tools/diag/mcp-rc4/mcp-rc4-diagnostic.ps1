@@ -52,6 +52,7 @@ $Here = $PSScriptRoot
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Started = Get-Date
 $OurPids = @()
+$LivePids = @()   # an already running Micro Agent backend and its parent: never stopped
 
 function Now { (Get-Date).ToString('o') }
 function Say($m) { Write-Host ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) }
@@ -235,6 +236,18 @@ function Free-Port {
 }
 function Children-Of($procId) {
   try { return @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$procId" -ErrorAction Stop) } catch { return @() }
+}
+function Sweep($root, $since) {
+  # Stop processes started after $since from files under $root (our own runs only), return what was stopped.
+  $found = @()
+  try {
+    $found = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+        $_.ExecutablePath -and $_.CreationDate -and ($_.CreationDate -gt $since) -and ($_.ProcessId -ne $PID) -and
+        ($script:LivePids -notcontains $_.ProcessId) -and ($script:LivePids -notcontains $_.ParentProcessId) -and
+        $_.ExecutablePath.ToLower().StartsWith($root.ToLower()) })
+  } catch { }
+  foreach ($p in $found) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+  return @($found | ForEach-Object { "$($_.Name) (parent $($_.ParentProcessId))" })
 }
 function Fatal-Lines($text) {
   if (-not $text) { return @() }
@@ -469,6 +482,7 @@ function Find-LiveBackend {
       $line = netstat -ano | Select-String ("LISTENING\s+" + $p.ProcessId + '$') | Select-Object -First 1
       if ($line -and ("$line" -match '127\.0\.0\.1:(\d+)')) { $port = [int]$Matches[1] }
     }
+    $script:LivePids += $p.ProcessId; $script:LivePids += $p.ParentProcessId
     return [ordered]@{ pid = $p.ProcessId; path = $p.ExecutablePath; parent = if ($parent) { $parent.Name } else { $null }; parent_path = if ($parent) { $parent.ExecutablePath } else { $null }; port = $port
       same_bundle = ($p.ExecutablePath -and $p.ExecutablePath.ToLower().StartsWith($BundleRoot.ToLower()))
       children = @(Children-Of $p.ProcessId | ForEach-Object { $_.Name }) }
@@ -525,6 +539,8 @@ function Backend-Replay($sidecarExe, $dataDir, $profileArg, $tag) {
   Start-Sleep -Seconds 2
   $left = @(); if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) { $left += $p.Id }
   foreach ($k in $kids) { if (Get-Process -Id $k.ProcessId -ErrorAction SilentlyContinue) { $left += $k.ProcessId } }
+  $bundleOfSidecar = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $sidecarExe))
+  $r.stray_stopped = Sweep $bundleOfSidecar $script:Started
   $r.left_running = $left
   $errText = if (Test-Path -LiteralPath $e) { Get-Content -LiteralPath $e -Raw } else { '' }
   $outText = if (Test-Path -LiteralPath $o) { Get-Content -LiteralPath $o -Raw } else { '' }
@@ -592,7 +608,18 @@ Set-Test 'D15' 'NOT-RUN' @{ reason = 'no model provider call is made by this too
 Start-Sleep -Seconds 1
 $left = @($OurPids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
 foreach ($p in $left) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
-$E.cleanup = [ordered]@{ processes_started = $OurPids.Count; left_running_before_final_stop = $left }
+# Processes this run started indirectly (node.exe under a backend we stopped): created after this script started,
+# from this bundle or from our local copies. A Micro Agent that was already running before the script is never touched.
+$stray = @()
+try {
+  $stray = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+      $_.ExecutablePath -and $_.CreationDate -and ($_.CreationDate -gt $Started) -and ($_.ProcessId -ne $PID) -and
+      ($LivePids -notcontains $_.ProcessId) -and ($LivePids -notcontains $_.ParentProcessId) -and
+      ($_.ExecutablePath.ToLower().StartsWith($LocalCopyRoot.ToLower()) -or $_.ExecutablePath.ToLower().StartsWith($BundleRoot.ToLower())) })
+} catch { }
+foreach ($p in $stray) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+$E.cleanup = [ordered]@{ processes_started = $OurPids.Count; left_running_before_final_stop = $left
+  indirect_left_running = @($stray | ForEach-Object { [ordered]@{ name = $_.Name; path = $_.ExecutablePath; parent_pid = $_.ParentProcessId } }) }
 
 $order = @('D01', 'D02', 'D04', 'D05', 'D06', 'D07', 'D08', 'D09', 'D10', 'D11', 'D12', 'D13', 'D14')
 $first = $null; foreach ($id in $order) { if ($E.tests[$id] -and $E.tests[$id].status -eq 'FAIL') { $first = $id; break } }

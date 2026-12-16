@@ -76,8 +76,14 @@ jobs:
             if ($clm) { $cmd = "`$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; " + $cmd }
             if ($envName) { [Environment]::SetEnvironmentVariable($envName, $envValue, 'Process') }
             $t0 = Get-Date
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $cmd | Out-Host
-            "== $name exit=$LASTEXITCODE seconds=$([int]((Get-Date)-$t0).TotalSeconds)"
+            # Wait for powershell.exe itself only (not for its pipes), so one leftover grandchild cannot hang the job.
+            $log = "C:\d\log-$name.txt"
+            $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd) -RedirectStandardOutput $log -RedirectStandardError "$log.err" -NoNewWindow -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit(900000)) { "== $name TIMEOUT"; Stop-Process -Id $p.Id -Force }
+            Get-Content $log, "$log.err" -ErrorAction SilentlyContinue | Out-Host
+            "== $name exit=$($p.ExitCode) seconds=$([int]((Get-Date)-$t0).TotalSeconds)"
+            Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like 'C:\d\*' -or $_.ExecutablePath -like 'X:\*' } | ForEach-Object { "   still running after $name : $($_.Name) $($_.ExecutablePath)" }
             if ($envName) { [Environment]::SetEnvironmentVariable($envName, $null, 'Process') }
           }
           & $run 's0-baseline' 'C:\d\s0\MicroAgent' '' $null $null $false
@@ -125,6 +131,13 @@ jobs:
           foreach ($n in Get-ChildItem C:\d\out -Directory) {
             $m = Get-Content (Join-Path $n.FullName 'MCP_RC4_DIAGNOSTIC_EVIDENCE.json') -Raw
             Expect $n.Name 'no runner user name in masked evidence' (-not ($m -match [regex]::Escape($env:USERNAME)))
+          }
+          foreach ($n in Get-ChildItem C:\d\out -Directory) {
+            "----- $($n.Name) SUMMARY"; Get-Content (Join-Path $n.FullName 'SUMMARY.txt')
+            $x = Get-Content (Join-Path $n.FullName 'MCP_RC4_DIAGNOSTIC_EVIDENCE.json') -Raw | ConvertFrom-Json
+            "----- $($n.Name) key evidence (masked)"
+            [ordered]@{ environment = $x.environment; D01 = $x.tests.D01.hint; D03 = $x.tests.D03; D05 = $x.tests.D05; D04 = $x.tests.D04.loader_checks.first_failure
+              D12 = $x.tests.D12.replay; D14 = $x.tests.D14; override = $x.tests.'D03-override-session'; cleanup = $x.cleanup; verdict = $x.verdict } | ConvertTo-Json -Depth 8
           }
           "expectation failures: $fail"
           if ($fail) { exit 1 }
