@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index da252ee83b37972bcc1bfa887a5fe3ce5a2211e3..f623b35e6f3ccdf61b38e7ac629a79ecbb1cb4b4 100644
+index da252ee83b37972bcc1bfa887a5fe3ce5a2211e3..dac13121c9e437267e19a6628ce9378804667a0d 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -498,8 +498,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9,12 +9,12 @@ index da252ee83b37972bcc1bfa887a5fe3ce5a2211e3..f623b35e6f3ccdf61b38e7ac629a79ec
 -name = "chai-desktop"
 -version = "0.3.0"
 +name = "micro-agent-desktop"
-+version = "1.0.0"
++version = "0.0.0"
  dependencies = [
   "base64 0.22.1",
   "rfd",
 diff --git a/Cargo.toml b/Cargo.toml
-index 47e6b9270a3d8456df48d5e331b8ead4f15ac229..fc89a50b37ae999d38cfe9ad3a314dfef6ff78fb 100644
+index 47e6b9270a3d8456df48d5e331b8ead4f15ac229..bbb29c55c96c6b845d2231160b2d98c84df90ab2 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -1,7 +1,7 @@
@@ -23,7 +23,7 @@ index 47e6b9270a3d8456df48d5e331b8ead4f15ac229..fc89a50b37ae999d38cfe9ad3a314dfe
 -version = "0.3.0"
 -description = "CHAI Desktop shell — 로컬 CHAI Host 사이드카를 띄우고 검증된 프런트를 띄운다"
 +name = "micro-agent-desktop"
-+version = "1.0.0"
++version = "0.0.0"
 +description = "Micro Agent desktop shell (vendored from CHAI Desktop, QBPilot0001@3b0f934)"
  authors = ["HD2Lab"]
  edition = "2021"
@@ -136,7 +136,7 @@ index beae4f75ce5febec54582fe0ef57c4d5e65fb1ab..b687d57426dc056341173366bc95b6ef
      app.run(|app_handle, event| {
          if let tauri::RunEvent::Exit = event {
 diff --git a/tauri.conf.json b/tauri.conf.json
-index eb3ef7bdb0e14d933c23995155afb3a4ce8c9c72..a18c9c0aa99138890ff71d5e1f6b0045b8a918f2 100644
+index eb3ef7bdb0e14d933c23995155afb3a4ce8c9c72..16cbf350f03429b0e43e522aea427b0045258306 100644
 --- a/tauri.conf.json
 +++ b/tauri.conf.json
 @@ -1,8 +1,8 @@
@@ -146,7 +146,7 @@ index eb3ef7bdb0e14d933c23995155afb3a4ce8c9c72..a18c9c0aa99138890ff71d5e1f6b0045
 -  "version": "0.3.0",
 -  "identifier": "lab.hd2.chai",
 +  "productName": "Micro Agent",
-+  "version": "1.0.0",
++  "version": "0.0.0",
 +  "identifier": "com.cdepilot.microagent",
    "build": {
      "frontendDist": "dist"
