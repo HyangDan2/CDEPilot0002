@@ -8,7 +8,16 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { getMcpView, listProfiles, probeMcp, removeMcpServer, saveMcpServer, type ActiveProfile, type McpView } from "./api";
+import {
+  getMcpView,
+  listProfiles,
+  probeMcp,
+  removeMcpServer,
+  saveMcpServer,
+  type ActiveProfile,
+  type McpDiagnosis,
+  type McpView,
+} from "./api";
 import { t } from "./i18n";
 
 const PENDING = new Set(["not_probed", "probing"]);
@@ -26,6 +35,45 @@ function stateLabel(state: string): string {
     default:
       return t("연결 확인 중…");
   }
+}
+
+// Plain-language next step for the failure codes seen so far (MCP-P0-DIAG-01). The code itself is always shown.
+const ARTIFACT_CODES = new Set(["INVALID_ARTIFACT_HASH", "INVALID_MANIFEST_HASH", "ARTIFACT_NOT_INSTALLED", "CATALOG_PIN_MISMATCH"]);
+
+export function diagnosisHint(d: McpDiagnosis): string {
+  if (d.launch_error) return t("서버 프로그램(Node)이 시작되지 못했습니다. 보안 프로그램이나 실행 정책이 막았는지 담당자에게 확인하세요.");
+  if (d.fatal && ARTIFACT_CODES.has(d.fatal))
+    return t("MCPilot 모듈 파일이 없거나 바뀌었습니다. 압축을 C:\\MicroAgent 처럼 짧은 로컬 경로에 다시 풀고, 백신이 파일을 격리했는지 확인하세요.");
+  if (d.fatal === "INVALID_ARTIFACT_PATH")
+    return t("모듈 경로가 링크, 가상 드라이브나 동기화 폴더를 거칩니다. 일반 로컬 폴더에 압축을 다시 풀어 보세요.");
+  if (d.still_running) return t("서버를 따로 실행하면 정상으로 떠 있습니다. 앱 연결 단계의 문제이니 이 화면을 캡처해 전달해 주세요.");
+  return "";
+}
+
+export function DiagnosisView({ d }: { d: McpDiagnosis }) {
+  const hint = diagnosisHint(d);
+  const lines = [
+    d.launch_error ? `launch_error: ${d.launch_error}` : null,
+    d.exit_code !== null ? `exit_code: ${d.exit_code}` : null,
+    d.fatal ? `fatal: ${d.fatal}` : null,
+    d.still_running ? `still_running_after: ${d.wait_s}s` : null,
+    d.runtime_version ? `node: ${d.runtime_version}` : null,
+  ].filter(Boolean);
+  return (
+    <div data-testid="mcp-server-diagnosis" data-fatal={d.fatal ?? ""} data-exit={d.exit_code ?? ""}>
+      {hint ? (
+        <span className="note small" data-testid="mcp-server-hint">
+          {hint}
+        </span>
+      ) : null}
+      <details open>
+        <summary className="small">{t("원인 정보 (단독 실행 결과)")}</summary>
+        <pre className="small" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+          {[...lines, d.stderr_tail ? `stderr:\n${d.stderr_tail}` : "stderr: (empty)"].join("\n")}
+        </pre>
+      </details>
+    </div>
+  );
 }
 
 function commandLine(entry: McpView["registry"][string]): string {
@@ -149,6 +197,7 @@ export function McpTab(props: { profile: ActiveProfile | null; enabled: boolean;
                     {info.error}
                   </span>
                 ) : null}
+                {info?.diagnosis ? <DiagnosisView d={info.diagnosis} /> : null}
               </div>
               {info && info.tools.length ? (
                 <ul className="list" data-testid="mcp-tools">

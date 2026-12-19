@@ -235,10 +235,18 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
      """예외/응답 문자열에 키가 섞이지 않도록 치환한다."""
      out = text
 diff --git a/mcp.py b/mcp.py
-index 35af59f46ae3086c74c2163157323e4d41ac7c81..f6fad4793b348fd8ff3759e6b579b1bf6430db7b 100644
+index 35af59f46ae3086c74c2163157323e4d41ac7c81..d6c0090a449d02fdb425e25241d3b66758c3ca8c 100644
 --- a/mcp.py
 +++ b/mcp.py
-@@ -136,3 +136,84 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
+@@ -13,6 +13,7 @@ from __future__ import annotations
+ import asyncio
+ import json
+ import logging
++import re
+ from typing import Any
+ 
+ log = logging.getLogger("chai.host.mcp")
+@@ -136,3 +137,197 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
          return [t.name for t in tools]
      prefix = f"{server}_"
      return [t.name for t in tools if t.name.startswith(prefix)]
@@ -262,7 +270,7 @@ index 35af59f46ae3086c74c2163157323e4d41ac7c81..f6fad4793b348fd8ff3759e6b579b1bf
 +
 +    missing = _missing_stdio_paths(cfg)
 +    if missing:  # say which file is missing instead of a bare "connection closed" from a dead child
-+        return {**base, "error": f"FileNotFoundError: {missing}", "duration_ms": 0}
++        return {**base, "error": f"FileNotFoundError: {missing}", "duration_ms": 0, "diagnosis": None}
 +
 +    async def _run() -> dict:
 +        client = MultiServerMCPClient({name: client_config(cfg)}, tool_name_prefix=tool_name_prefix)
@@ -295,10 +303,123 @@ index 35af59f46ae3086c74c2163157323e4d41ac7c81..f6fad4793b348fd8ff3759e6b579b1bf
 +        detail = exc
 +        while isinstance(detail, BaseExceptionGroup) and detail.exceptions:  # anyio task groups nest the cause
 +            detail = detail.exceptions[0]
-+        log.warning("MCP probe failed: %s: %s: %s", name, type(detail).__name__, str(detail)[:200])
-+        result = {**base, "error": f"{type(detail).__name__}: {str(detail)[:300]}"}
++        error = f"{type(detail).__name__}: {str(detail)[:300]}"
++        # [MA-P08] The adapter only says "Connection closed" when the server process dies; the real cause
++        # (exit code, the server's "Fatal: <CODE>" line, a launch refused by the OS) went to the backend's
++        # stderr where nobody on a closed-network PC can see it. Start the same command once more on its own
++        # and put what it says next to the error, so Settings > MCP shows the cause.
++        diagnosis = await asyncio.to_thread(diagnose_stdio, cfg)
++        summary = diagnosis_summary(diagnosis)
++        if summary:
++            error = f"{error} ({summary})"
++        log.warning("MCP probe failed: %s: %s", name, error)
++        result = {**base, "error": error, "diagnosis": diagnosis}
++    else:
++        result["diagnosis"] = None
 +    result["duration_ms"] = round((time.monotonic() - started) * 1000)
 +    return result
++
++
++# [CDEPilot0002 patch MA-P08] Cause of a failed stdio MCP server, shown in Settings > MCP (MCP-P0-DIAG-01 P1).
++DIAG_WAIT_S = 6.0
++_FATAL = re.compile(r"Fatal:\s*([A-Z][A-Z0-9_]{2,})")
++
++
++def _diag_env(cfg: dict) -> dict:
++    """The environment the MCP SDK gives a stdio child: its default subset plus the server's own env."""
++    import os
++
++    try:
++        from mcp.client.stdio import get_default_environment
++        env = get_default_environment()
++    except Exception:  # noqa: BLE001 - SDK layout changed: fall back to the full environment
++        env = dict(os.environ)
++    env.update({str(k): str(v) for k, v in (cfg.get("env") or {}).items()})
++    return env
++
++
++def _diag_command(command: str) -> str:
++    import shutil
++
++    try:
++        from mcp.client.stdio import _get_executable_command  # same resolution as the SDK (PATHEXT on Windows)
++        return _get_executable_command(command)
++    except Exception:  # noqa: BLE001
++        return shutil.which(command) or command
++
++
++def diagnose_stdio(cfg: dict, wait_s: float = DIAG_WAIT_S) -> dict | None:
++    """Start a stdio server alone (same command, args, cwd and SDK environment) and record how it ends.
++
++    stdin stays open, as in a real session, so a healthy server keeps running and is stopped after wait_s.
++    Only this one process is started and only this process is stopped. Nothing is sent to it.
++    Returns exit_code, the server's Fatal code, the last stderr lines, a launch error, and for Node the
++    runtime version. Never raises.
++    """
++    import os
++    import subprocess
++    import sys
++    import tempfile
++
++    if cfg.get("transport", "stdio") != "stdio" or not cfg.get("command"):
++        return None
++    command = _diag_command(str(cfg["command"]))
++    args = [str(a) for a in cfg.get("args") or []]
++    env = _diag_env(cfg)
++    cwd = cfg.get("cwd") or None
++    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
++    out: dict = {"exit_code": None, "fatal": None, "stderr_tail": "", "still_running": False,
++                 "launch_error": None, "runtime_version": None, "wait_s": wait_s}
++    try:
++        with tempfile.TemporaryFile() as err:
++            try:
++                proc = subprocess.Popen([command, *args], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
++                                        stderr=err, env=env, cwd=cwd, creationflags=flags)
++            except OSError as exc:  # e.g. blocked by an application control policy, or not an executable
++                out["launch_error"] = f"{type(exc).__name__}: {exc}"[:300]
++                return out
++            try:
++                out["exit_code"] = proc.wait(timeout=wait_s)
++            except subprocess.TimeoutExpired:
++                out["still_running"] = True
++                proc.kill()
++                proc.wait(timeout=10)
++            finally:
++                if proc.stdin:
++                    proc.stdin.close()
++            err.seek(0)
++            text = err.read().decode("utf-8", "replace")
++    except Exception as exc:  # noqa: BLE001 - the diagnosis must never hide the original error
++        out["launch_error"] = out["launch_error"] or f"diagnosis failed: {type(exc).__name__}: {exc}"[:300]
++        return out
++    found = _FATAL.findall(text)
++    out["fatal"] = found[-1] if found else None
++    out["stderr_tail"] = "\n".join(text.strip().splitlines()[-12:])[-1500:]
++    if os.path.basename(command).lower() in ("node", "node.exe"):
++        try:
++            ver = subprocess.run([command, "--version"], capture_output=True, text=True, timeout=15,
++                                 env=env, creationflags=flags)
++            out["runtime_version"] = (ver.stdout or ver.stderr).strip()[:40] or f"exit {ver.returncode}"
++        except Exception as exc:  # noqa: BLE001
++            out["runtime_version"] = f"{type(exc).__name__}: {exc}"[:120]
++    return out
++
++
++def diagnosis_summary(diag: dict | None) -> str:
++    """One line for the error text: 'server exit 78, Fatal: INVALID_ARTIFACT_HASH'."""
++    if not diag:
++        return ""
++    if diag.get("launch_error"):
++        return f"server could not start: {diag['launch_error']}"
++    last = (diag.get("stderr_tail") or "").splitlines()[-1:] or [""]
++    if diag.get("exit_code") is not None:
++        text = f"server exit {diag['exit_code']}"
++        if diag.get("fatal"):
++            return f"{text}, Fatal: {diag['fatal']}"
++        return f"{text}, stderr: {last[0][:160]}" if last[0] else text
++    if diag.get("still_running"):
++        return "server starts and stays up when run alone" + (f"; stderr: {last[0][:160]}" if last[0] else "")
++    return ""
 +
 +
 +def _missing_stdio_paths(cfg: dict) -> str | None:

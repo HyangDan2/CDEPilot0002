@@ -209,9 +209,13 @@ async function uiMode() {
       const panel = document.querySelector('[data-testid="mcp-panel"]');
       mcp = panel ? {
         state: panel.querySelector('[data-testid="mcp-state"]')?.dataset.state ?? null,
-        servers: [...panel.querySelectorAll('[data-testid^="mcp-server-"]')].filter(x => !/mcp-server-error/.test(x.dataset.testid)).map(x => x.dataset.testid),
+        servers: [...panel.querySelectorAll('[data-testid^="mcp-server-"]')].filter(x => !/mcp-server-(error|state|diagnosis|hint)$/.test(x.dataset.testid)).map(x => x.dataset.testid),
         tools: [...panel.querySelectorAll('[data-testid="mcp-tool"]')].map(x => x.innerText.split("\n")[0].trim()).slice(0, 20),
-        errors: [...panel.querySelectorAll('[data-testid="mcp-server-error"]')].map(x => x.innerText.slice(0, 300)),
+        errors: [...panel.querySelectorAll('[data-testid="mcp-server-error"]')].map(x => x.innerText.slice(0, 500)),
+        // rc.5+ (MCP-P0-DIAG-01): the cause shown on screen when a server fails, and the runtime warnings.
+        diagnosis: [...panel.querySelectorAll('[data-testid="mcp-server-diagnosis"]')].map(x => ({ fatal: x.dataset.fatal, exit: x.dataset.exit, text: x.innerText.slice(0, 900) })),
+        hints: [...panel.querySelectorAll('[data-testid="mcp-server-hint"]')].map(x => x.innerText.slice(0, 300)),
+        warnings: [...panel.querySelectorAll('[data-testid="mcp-warning"]')].map(x => x.innerText.slice(0, 500)),
         locked: Boolean(panel.querySelector('[data-testid="mcp-locked"]')),
         disabled: Boolean(document.querySelector('[data-testid="mcp-disabled"]')),
         recheck: Boolean(panel.querySelector('[data-testid="mcp-recheck"]')),
@@ -223,7 +227,7 @@ async function uiMode() {
       aboutReadiness = document.querySelector('[data-testid="about-readiness"]')?.innerText ?? null; }
     if (mcpTab) { mcpTab.click(); await new Promise(r => setTimeout(r, 400)); }
     return { sheet: Boolean(sheet), tabs, mcp_tab: Boolean(mcpTab), mcp, about_readiness: aboutReadiness,
-             mcp_panel: document.querySelector('[data-testid="mcp-panel"]')?.innerText?.slice(0, 1500) ?? null };
+             mcp_panel: document.querySelector('[data-testid="mcp-panel"]')?.innerText?.slice(0, 3000) ?? null };
   })()`, 60000);
   step("settings_sheet", { value: clicked });
   await shot(s, opt("shot", ""));

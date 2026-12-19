@@ -30,8 +30,8 @@ Windows PowerShell에서는 `Get-FileHash <파일> -Algorithm SHA256`의 값을 
 
 ### 2.1 Windows 데스크톱 (포터블)
 
-1. zip을 원하는 폴더에 풉니다. 설치 과정이나 관리자 권한이 필요 없습니다.
-2. `MicroAgent\Micro Agent.exe`를 실행합니다. 백엔드(sidecar)가 `127.0.0.1`의 빈 포트에서 함께 뜨고, 창을 닫으면 같이 종료됩니다.
+1. zip을 `C:\MicroAgent`처럼 짧은 로컬 경로에 풉니다. 설치 과정이나 관리자 권한이 필요 없습니다. 다운로드 폴더 깊은 곳, 네트워크 드라이브, 동기화 폴더(OneDrive 등)는 피하세요. MCP 모듈 파일 경로가 길어 일부 파일이 빠지면 MCP가 연결되지 않습니다.
+2. `MicroAgent\MicroAgent.exe`를 실행합니다. 백엔드(sidecar)가 `127.0.0.1`의 빈 포트에서 함께 뜨고, 창을 닫으면 같이 종료됩니다.
 3. 데이터(대화 기록, 설정, 가져온 프로필)는 실행 파일 옆 `data\` 폴더에 저장됩니다(`portable.flag`가 있을 때). 폴더째 옮기면 그대로 이어서 쓸 수 있습니다.
 
 ### 2.1a macOS 데스크톱
@@ -107,7 +107,18 @@ reference-mcp 프로필은 번들에 든 MCPilot0001 계산기와 텍스트 도�
 - 프로필에서 MCP가 꺼져 있으면(general) 탭은 꺼짐 안내만 보여 줍니다. 실패와 구분됩니다.
 - 설정이 잠긴 프로필(reference-mcp)에서는 보기만 됩니다. 서버 추가·삭제는 잠기지 않은 프로필에서만 됩니다.
 
-`MCPILOT_HOME`이나 `MICRO_NODE`가 존재하지 않는 경로를 가리키면(예전 설치에서 남은 환경변수 등) 번들 것을 대신 쓰고, MCP 탭과 프로필 경고에 무시한 값과 출처를 보여 줍니다.
+`MCPILOT_HOME`이나 `MICRO_NODE`가 존재하지 않는 경로를 가리키면(예전 설치에서 남은 환경변수 등) 번들 것을 대신 쓰고, MCP 탭과 프로필 경고에 무시한 값과 출처를 보여 줍니다. 쓸 수 있는 경로를 가리켜 번들 것 대신 쓰일 때도(1.0.0-rc.5부터) 그 값과 출처를 경고로 보여 줍니다.
+
+서버 연결이 실패하면(1.0.0-rc.5부터) 앱이 같은 명령으로 서버를 한 번 더 단독 실행해 보고, MCP 탭의 실패 이유 옆에 원인을 붙입니다. 예: `McpError: Connection closed (server exit 78, Fatal: INVALID_ARTIFACT_HASH)`. 그 아래 "원인 정보"에 종료 코드, MCPilot의 `Fatal` 코드, 서버가 남긴 마지막 오류 출력(stderr), Node 버전, 실행 자체가 막힌 경우 그 오류가 나옵니다. 폐쇄망에서는 이 화면을 캡처해 전달하면 원인을 판정할 수 있습니다.
+
+| 원인 정보 | 뜻과 조치 |
+|---|---|
+| `Fatal: INVALID_ARTIFACT_HASH`, `INVALID_MANIFEST_HASH`, `ARTIFACT_NOT_INSTALLED` | MCPilot 모듈 파일이 없거나 바뀜. 압축을 짧은 로컬 경로에 다시 풀고, 백신이 파일을 격리했는지 확인 |
+| `Fatal: INVALID_ARTIFACT_PATH` | 모듈 경로가 링크, 가상 드라이브(subst), 동기화 폴더를 거침. 일반 로컬 폴더에 다시 풀기 |
+| `server could not start: ...` | Node 실행 자체가 막힘(보안 프로그램, 실행 정책). 보안 담당자 확인. 정책을 임의로 바꾸지 않습니다 |
+| `server starts and stays up when run alone` | 서버는 정상. 앱 연결 단계 문제이므로 화면 캡처를 전달 |
+
+번들에 든 MCPilot0001의 모듈 파일이 빠졌거나 바뀌었으면 시작할 때 "MCPILOT_HOME bundled runtime is incomplete" 경고가 MCP 탭에 나옵니다(빠진 파일과 가장 긴 경로 길이 포함). 서버 쪽 보안 검사(해시, 경로, 링크 검사)는 그대로이며, 이 경고는 원인을 먼저 알려 줄 뿐입니다.
 
 - stdio 예: 명령 `node`, 인자 `["/opt/mcpilot0001/apps/server/dist/main.js", "--stdio", "--no-http"]`
 - Streamable HTTP 예: URL `http://127.0.0.1:3000/mcp`
@@ -196,6 +207,7 @@ my-agent/
 |---|---|
 | 답이 오지 않고 Provider 오류 | Base URL, 모델 이름, 키. `micro-agent run "hello"`로 CLI에서 재현 |
 | 화면 위 빨간 줄 "데스크톱 기능 권한이 거부되었습니다 (ACL)" 등 | 앱이 시작할 때 데스크톱 기능 연결을 한 번 확인한 결과입니다. 설정 > 정보의 "상태"에 단계(`IPC_READY`, `BACKEND_UNAVAILABLE`, `RECOVERY_REQUIRED`)와 실패 종류(`tauri_acl`, `origin_guard`, `backend_unavailable`)가 나옵니다. 채팅과 MCP는 이 연결 없이도 동작합니다 |
+| MCP "연결 실패", "Connection closed" | MCP 탭 서버 항목의 괄호 안 원인과 "원인 정보"(4장 표 참고) |
 | MCP 도구가 안 보임 | MCP 탭의 서버 상태, 새로고침, 프로필 `tools.allow`에 `<서버>_*`가 있는지. "mcp server ... skipped" 경고가 뜨면 `MCPILOT_HOME`이나 `MICRO_NODE`가 가리키는 경로 확인(지정하지 않으면 번들 것을 씀) |
 | 데스크톱에서 프로필을 바꿨는데 그대로 | 선택은 저장됐습니다. 앱을 완전히 종료했다가 다시 실행하면 적용됩니다 |
 | "허용되지 않은 도구" 오류 | 프로필 `tools.allow`에 그 도구를 추가 |

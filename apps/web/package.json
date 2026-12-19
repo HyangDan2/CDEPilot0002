@@ -1,7 +1,7 @@
 {
   "name": "@cdepilot/micro-agent-web",
   "private": true,
-  "version": "1.0.0-rc.4",
+  "version": "0.0.0-B0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

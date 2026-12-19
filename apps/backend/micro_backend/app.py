@@ -119,14 +119,72 @@ def _check_runtime_overrides(subst: dict, bundled: dict, user: dict, profile) ->
     """
     for key in ("MCPILOT_HOME", "MICRO_NODE"):
         value = subst.get(key)
-        if not value or value == bundled.get(key) or _runtime_value_ok(key, value):
+        if not value or value == bundled.get(key):
             continue
         source = "environment variable" if os.environ.get(key, "").strip() else "Settings/.env"
+        if _runtime_value_ok(key, value):
+            # rc.5 (MCP-P0-DIAG-01 P2-A): a working-looking override still wins, but it is no longer silent,
+            # because a stale but complete copy (old MCPilot, wrong Node) fails later with "connection closed".
+            if bundled.get(key):
+                profile.warnings.append(f"{key} from {source} ('{value}') is used instead of the bundled runtime; "
+                                        f"remove it if MCP fails to connect")
+            continue
         if bundled.get(key):
             subst[key] = bundled[key]
             profile.warnings.append(f"{key} from {source} ('{value}') is not usable; using the bundled runtime")
         else:
             profile.warnings.append(f"{key} from {source} ('{value}') is not usable and no bundled runtime exists")
+
+
+def _check_bundled_mcpilot(home: str, bundled: dict, profile) -> None:
+    """rc.5 (MCP-P0-DIAG-01 P3): the shipped MCPilot runtime is checked for missing or changed module files.
+
+    A copy extracted into a deep folder, or one where antivirus quarantined files, loses module files and the
+    server exits with Fatal INVALID_ARTIFACT_HASH. Only existence and the module manifest hashes are checked;
+    the server keeps every one of its own checks (nothing here relaxes or replaces them).
+    """
+    import hashlib
+
+    if not home or home != bundled.get("MCPILOT_HOME"):
+        return
+    assets = Path(home) / "apps" / "server" / "dist" / "platform-assets"
+    problems: list[str] = []
+    try:
+        catalog = json.loads((assets / "catalog.json").read_text(encoding="utf-8"))
+        entries = catalog.get("entries") or []
+    except (OSError, ValueError) as exc:
+        problems.append(f"catalog.json unreadable ({type(exc).__name__})")
+        entries = []
+    for entry in entries:
+        mid = entry.get("moduleId", "?")
+        man_path = assets / str(entry.get("manifest", ""))
+        tree = assets / str(entry.get("tree", ""))
+        try:
+            raw = man_path.read_bytes()
+        except OSError:
+            problems.append(f"{mid}: manifest missing")
+            continue
+        if hashlib.sha256(raw).hexdigest() != entry.get("manifestSha256"):
+            problems.append(f"{mid}: manifest changed")
+            continue
+        try:
+            manifest = json.loads(raw)
+        except ValueError:
+            problems.append(f"{mid}: manifest unreadable")
+            continue
+        if not tree.is_dir():
+            problems.append(f"{mid}: module folder missing")
+            continue
+        for rel in ((manifest.get("entryPoint") or {}).get("path"), (manifest.get("license") or {}).get("file")):
+            if rel and not (tree / rel).is_file():
+                problems.append(f"{mid}: {rel} missing")
+    if problems:
+        longest = max((len(str(f)) for f in assets.rglob("*")), default=0) if assets.is_dir() else 0
+        profile.warnings.append(
+            "MCPILOT_HOME bundled runtime is incomplete (" + "; ".join(problems[:6])
+            + (f"; +{len(problems) - 6} more" if len(problems) > 6 else "")
+            + f"; longest path {longest} chars). Extract the zip again to a short local path such as C:\\MicroAgent "
+            "and check whether antivirus quarantined files")
 
 
 def configure(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None) -> dict:
@@ -143,6 +201,7 @@ def configure(profile_ref: str | None = None, data_dir: str | None = None, web_d
     bundled = paths.bundled_runtime()
     subst = {**bundled, **user, **{k: v for k, v in os.environ.items() if v.strip()}}
     _check_runtime_overrides(subst, bundled, user, profile)
+    _check_bundled_mcpilot(subst.get("MCPILOT_HOME", ""), bundled, profile)
     env = mp.to_env(profile, data, subst=subst)
     for key in _overridden_provider_defaults(profile, env, user):
         env.pop(key)

@@ -33,6 +33,15 @@ const EN: Record<string, string> = {
   "실행 명령": "Command",
   "인자 (한 줄에 하나)": "Arguments (one per line)",
   "저장하고 확인": "Save and check",
+  "원인 정보 (단독 실행 결과)": "Cause (server started alone)",
+  "서버 프로그램(Node)이 시작되지 못했습니다. 보안 프로그램이나 실행 정책이 막았는지 담당자에게 확인하세요.":
+    "The server program (Node) could not start. Ask your administrator whether security software or an execution policy blocked it.",
+  "MCPilot 모듈 파일이 없거나 바뀌었습니다. 압축을 C:\\MicroAgent 처럼 짧은 로컬 경로에 다시 풀고, 백신이 파일을 격리했는지 확인하세요.":
+    "MCPilot module files are missing or changed. Extract the zip again to a short local path such as C:\\MicroAgent, and check whether antivirus quarantined files.",
+  "모듈 경로가 링크, 가상 드라이브나 동기화 폴더를 거칩니다. 일반 로컬 폴더에 압축을 다시 풀어 보세요.":
+    "The module path goes through a link, a virtual drive or a synced folder. Extract the zip again to a plain local folder.",
+  "서버를 따로 실행하면 정상으로 떠 있습니다. 앱 연결 단계의 문제이니 이 화면을 캡처해 전달해 주세요.":
+    "The server stays up when started alone, so the problem is in the app's connection step. Please send a screenshot of this screen.",
   "산출물": "Files",
   "첨부는 {n}개까지입니다": "Up to {n} attachments",
   "대화 기록": "History",

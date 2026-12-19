@@ -437,3 +437,40 @@ GitHub 러너가 없을 때를 위해 사용자 Mac에서 같은 빌드와 점�
 5. "What is 18% of 1250?" → 도구 호출 표시와 225.
 6. 첨부 추가와 결과 저장(general), 폴더 열기.
 7. Cmd+Q로 종료 후 활동 모니터에서 `micro-agent`, `node`가 남지 않는지.
+
+## 14. rc.5: MCP 실패 원인을 앱 화면에 표시 (WO-MA-R10-MCP-P0-DIAG-01 RC5 최소 수정, 2026-12-16)
+
+PO 결정("rc5로 좀", 폐쇄망 반입 후 진단 스크립트 실행이 어려움)에 따라 진단 제안서의 최소 수정을 rc.5에 넣었습니다. 목표는 폐쇄망 PC에서 앱만 실행해도 설정 > MCP 화면에서 원인을 판정하는 것입니다. 폐쇄망 장애의 근본 원인 자체는 아직 UNKNOWN이며, rc.5 화면 캡처로 판정합니다.
+
+### 14.1 변경
+
+| 제안 | 반영 | 내용 |
+|---|---|---|
+| P1 (H06) | 엔진 패치 MA-P08 | stdio 서버 probe가 실패하면 같은 명령(SDK 기본 환경, 같은 인자·cwd, stdin 열어 둠)으로 한 번 단독 실행해 6초 안의 종료 코드, `Fatal:` 코드, stderr 끝부분, 실행 거부 오류, Node 버전을 `probe.diagnosis`에 담고 오류 문구 끝에 요약을 붙임. 예: `McpError: Connection closed (server exit 78, Fatal: INVALID_ARTIFACT_HASH)` |
+| P2-A (H02) | 백엔드 | 쓸 수 있는 `MCPILOT_HOME`·`MICRO_NODE`가 번들 대신 쓰일 때도 값과 출처를 경고로 표시 |
+| P2-B | 제외 | 실패 시 번들로 자동 재시도는 동작 변경이라 넣지 않음(PO 결정 사항으로 남김) |
+| P3 | 백엔드 | 시작 시 번들 MCPilot 모듈의 manifest 해시, 모듈 폴더, entry, license 존재 확인. 빠지거나 바뀌면 빠진 항목과 가장 긴 경로 길이를 경고로 표시 |
+| P4 | 문서 | 짧은 로컬 경로(`C:\MicroAgent`)에 압축 해제 안내, 원인 코드별 조치 표(D02 4장, 8장) |
+| 화면 | 웹 UI | 실패한 서버 아래에 "원인 정보"(종료 코드, Fatal, Node 버전, stderr)와 쉬운 안내 문구 |
+
+제외 유지: 경로·해시·링크 보안 검사 삭제나 완화 없음. MCPilot0001 FROZEN 업스트림 코드 변경 없음. 진단 실행은 그 프로세스 하나만 시작하고 그 PID만 종료합니다.
+
+### 14.2 검증
+
+| 항목 | 결과 | 근거 |
+|---|---|---|
+| 단위 시험(종료 코드·Fatal, env·cwd 전달, 떠 있는 서버 종료, 실행 거부, Node 버전, probe 오류 문구, 번들 점검 3건) | PASS 10/10 | `tests/unit/test_mcp_diagnosis.py` |
+| 리눅스 통합: 모듈 파일 하나 지운 MCPilot → 실제 백엔드 API → 설정 > MCP 컴포넌트 렌더링 | PASS: API 오류 끝 `(server exit 78, Fatal: INVALID_ARTIFACT_HASH)`, 렌더링에 `fatal: INVALID_ARTIFACT_HASH`, `exit_code: 78`, Node 버전, 안내 문구 | `test_broken_mcpilot_module_cause_reaches_settings_screen` |
+| 전체 회귀(unit+integration), 계보 감사, 웹 빌드 | PASS | ci run 49789309979 |
+| rc.5 Draft 빌드(Windows x64, Linux, macOS arm64·x64, 헤드리스, 오프라인) | PASS, 파일 33개 | release-rc run 49789911853 (`feat/r10-rc5-mcp-visibility` 63c9703) |
+| Windows 실기(GitHub Windows 러너, 수정 없는 `MicroAgent.exe`, 공백·한글 경로) s1~s5b 회귀 | PASS: MCP 연결, 도구 목록, "What is 18% of 1250?" → `mcpilot_calculator_percentage` → 225 (s3, s4 없는 MCPILOT_HOME, s5b rc.4→rc.5 업그레이드), 종료 후 남은 프로세스 0 | native-diag run 49793227919 |
+| Windows 실기 s6: rc.5 번들에서 calculator 모듈 `index.mjs` 삭제 | PASS(API): 앱이 띄운 백엔드의 `/v1/mcp`에 `McpError: Connection closed (server exit 78, Fatal: INVALID_ARTIFACT_HASH)`, diagnosis `exit_code 78`, Node v22.24.0 | 같은 run, `[direct /v1/mcp]` 로그 |
+| Windows 실기 화면 캡처 | 미검증: 러너에서 WebView2 원격 디버깅이 켜지지 않아(모든 시나리오 `webview_cdp_flag: false`) 창 안 화면을 읽지 못함. 같은 API 응답을 같은 컴포넌트로 렌더링한 결과는 위 리눅스 통합 시험으로 확인 | PO 실기 확인 항목 |
+
+### 14.3 PO 확인 (폐쇄망 PC)
+
+1. rc.5 포터블 zip 해시 확인 후 `C:\MicroAgent`처럼 짧은 로컬 경로에 압축 해제.
+2. `MicroAgent\MicroAgent.exe` 실행 → 설정에서 프로필 reference-mcp 선택 → 앱 종료·재실행.
+3. 설정 > MCP 탭: "연결됨"이면 rc.4 증상은 경로 문제였을 가능성이 큼(PASS 후보, "What is 18% of 1250?" → 225로 확인).
+4. "연결 실패"이면 서버 항목의 괄호 안 원인, "원인 정보" 블록, 위쪽 경고를 캡처해 전달. 사내 경로가 보이면 캡처에서 가린 뒤 전달.
+5. 판정 기준: `Fatal: INVALID_ARTIFACT_HASH` 등 → 모듈 파일 누락·변조(경로 길이, 백신 격리), `server could not start` → 실행 정책·보안 프로그램 차단(임의 해제 금지, 보안 담당자 확인), `stays up when run alone` → 앱 연결 단계 문제(추가 분석).

@@ -1,5 +1,5 @@
 diff --git a/package-lock.json b/package-lock.json
-index 617230b564acbc4b948405d55daa6421284d1cac..d088ac6c616bb07b7bb033df5e885d3746d86fa2 100644
+index 617230b564acbc4b948405d55daa6421284d1cac..95d08d40e61859962005c6f6bb53b85e9c15ed8a 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -1,12 +1,12 @@
@@ -7,7 +7,7 @@ index 617230b564acbc4b948405d55daa6421284d1cac..d088ac6c616bb07b7bb033df5e885d37
 -  "name": "@qbpilot/chai-desktop",
 -  "version": "0.3.0",
 +  "name": "@cdepilot/micro-agent-desktop",
-+  "version": "1.0.0-rc.4",
++  "version": "0.0.0-B0.0",
    "lockfileVersion": 3,
    "requires": true,
    "packages": {
@@ -15,12 +15,12 @@ index 617230b564acbc4b948405d55daa6421284d1cac..d088ac6c616bb07b7bb033df5e885d37
 -      "name": "@qbpilot/chai-desktop",
 -      "version": "0.3.0",
 +      "name": "@cdepilot/micro-agent-desktop",
-+      "version": "1.0.0-rc.4",
++      "version": "0.0.0-B0.0",
        "devDependencies": {
          "@tauri-apps/cli": "2.9.4"
        }
 diff --git a/package.json b/package.json
-index 27c7bc485446fa4d12c4bd81b819e3d672d30274..267665ef8a76733701029daa7dbb2a9bd1f1b867 100644
+index 27c7bc485446fa4d12c4bd81b819e3d672d30274..9a8069ad2b52ec2ed4fffd8942817a995520ba5d 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,15 +1,16 @@
@@ -29,7 +29,7 @@ index 27c7bc485446fa4d12c4bd81b819e3d672d30274..267665ef8a76733701029daa7dbb2a9b
 +  "name": "@cdepilot/micro-agent-desktop",
    "private": true,
 -  "version": "0.3.0",
-+  "version": "1.0.0-rc.4",
++  "version": "0.0.0-B0.0",
    "type": "module",
 -  "description": "CHAI Desktop 셸(Tauri 2) — 프런트·엔진·API는 apps/web, apps/host와 동일(WO-CHAI-B01-PHASE4 §2)",
 +  "description": "Micro Agent desktop shell (Tauri 2), vendored from CHAI Desktop",

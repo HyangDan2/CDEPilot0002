@@ -136,6 +136,18 @@ export type McpProbeServer = {
   descriptions: Record<string, string>;
   agent_allowed: Record<string, boolean>;
   duration_ms: number;
+  // Engine patch MA-P08: how the server process ended when it was started alone after a failed probe.
+  diagnosis?: McpDiagnosis | null;
+};
+
+export type McpDiagnosis = {
+  exit_code: number | null;
+  fatal: string | null;
+  stderr_tail: string;
+  still_running: boolean;
+  launch_error: string | null;
+  runtime_version: string | null;
+  wait_s: number;
 };
 
 export type McpProbe = {

@@ -234,6 +234,23 @@ if ($UpgradeFromZip -and (Test-Path -LiteralPath $UpgradeFromZip)) {
   } -message $(if ($hasKey) { "What is 18% of 1250?" } else { "" })
 }
 
+# S6 (rc.5, WO-MA-R10-MCP-P0-DIAG-01): a bundle that lost one MCPilot module file (deep extract path or antivirus
+# quarantine). The app alone must show the cause on Settings > MCP: Fatal INVALID_ARTIFACT_HASH and the bundle warning.
+$broken = Expand-Bundle $Zip (Join-Path $Root "broken")
+Copy-Item -Recurse -Force (Join-Path $dir "data") (Join-Path $broken "data")
+$mods = Join-Path $broken "sidecar\micro-agent\_internal\runtime\mcpilot\apps\server\dist\platform-assets\modules"
+$victim = Get-ChildItem -LiteralPath $mods -Directory | Where-Object { $_.Name -like "calculator-*" } | Select-Object -First 1
+Remove-Item -LiteralPath (Join-Path $victim.FullName "index.mjs") -Force
+$summary.s6_removed = "modules\$($victim.Name)\index.mjs"
+Run-Scenario "s6-broken-module" $broken @{} {
+  param($s, $proc)
+  $ui = Invoke-Probe "ui" "s6-broken-module"
+  $sheet = ($ui.steps | Where-Object { $_.name -eq "settings_sheet" } | Select-Object -First 1).value
+  $s.mcp_screen = $sheet.mcp
+  Write-Host ("[mcp s6 screen] " + ($sheet.mcp | ConvertTo-Json -Compress -Depth 6))
+  Write-Host ("[mcp s6 panel] " + $sheet.mcp_panel)
+}
+
 Remove-ItemProperty -Path $PolicyKey -Name "MicroAgent.exe" -ErrorAction SilentlyContinue
 $summary.finished = (Get-Date).ToString("o")
 $summary | ConvertTo-Json -Depth 12 | Set-Content -Encoding utf8 (Join-Path $Out "summary.json")
