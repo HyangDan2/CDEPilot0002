@@ -23,7 +23,7 @@ import {
 } from "./chai/client";
 import { DECISION_LABELS } from "./chai/approvals";
 import { getHealth, type Health } from "./chai/sse";
-import { downloadUrl, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
+import { bindPage, downloadUrl, embeddingPage, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";
 import { checkReadiness, type Readiness } from "./micro/readiness";
@@ -196,6 +196,8 @@ export default function App() {
       setAttachments([]);
       storeThread(mods.sessions === false ? null : id);
       setThreadId(id);
+      const page = embeddingPage();
+      if (page) await bindPage(page, id).catch((e: Error) => setBootError(e.message));
       if (!restore) {
         setInitial(null);
         setPending([]);
@@ -232,6 +234,16 @@ export default function App() {
     setDrawer(false);
     void openThread(newId(), false);
   };
+
+  // The embedding page came back under a new id (the backend restarted): its old conversation is gone.
+  useEffect(() => {
+    const rebind = () => {
+      setBootError("");
+      void openThread(newId(), false);
+    };
+    window.addEventListener("hashchange", rebind);
+    return () => window.removeEventListener("hashchange", rebind);
+  }, [openThread]);
 
   // When a run settles, pick up artifacts and session titles.
   const onObservation = useCallback(

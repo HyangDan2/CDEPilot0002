@@ -15,7 +15,7 @@ from chai_host.micro_policy import allowlisted  # noqa: E402
 BASE = "schema: micro-agent-profile/v1\nid: t1\nname: T\n"
 
 
-@pytest.mark.parametrize("pid", ["general", "reference-mcp"])
+@pytest.mark.parametrize("pid", ["general", "reference-mcp", "office"])
 def test_reference_profiles_valid(pid, tmp_path):
     p = mp.load(ROOT / "profiles" / pid)
     env = mp.to_env(p, tmp_path, {"MCPILOT_HOME": "/opt/mcpilot", "MICRO_NODE": "node"})

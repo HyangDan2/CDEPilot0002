@@ -146,6 +146,8 @@ a { color: inherit; }
 }
 .approval__text { min-width: 0; flex: 1; }
 .approval__args { display: block; color: var(--fg-2); font: 11.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.approval:has(.approval__steps) { flex-wrap: wrap; }
+.approval__steps { flex-basis: 100%; max-height: 180px; margin: 0; padding: 0 0 0 26px; overflow: auto; color: var(--fg-2); font-size: 12px; overflow-wrap: anywhere; }
 .approval__actions { display: flex; gap: 6px; }
 .runline { font-size: 12px; color: var(--fg-2); display: flex; align-items: center; gap: 6px; }
 .runline--error { color: var(--danger); }

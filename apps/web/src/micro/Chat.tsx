@@ -105,6 +105,18 @@ const UserMessage = () => (
   </MessagePrimitive.Root>
 );
 
+/** A list of steps inside the arguments (e.g. `changes`), one line per step, so the user sees all of them. */
+function stepLines(args: unknown): string[] {
+  const list = Object.values((args ?? {}) as Record<string, unknown>).find(
+    (v): v is Record<string, unknown>[] => Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === "object"),
+  );
+  const flat = (v: unknown): string =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.entries(v).map(([k, x]) => `${k}: ${flat(x)}`).join(", ")
+      : typeof v === "string" ? v : JSON.stringify(v);
+  return (list ?? []).map((step) => Object.values(step).map(flat).join(" · "));
+}
+
 /** Live approvals for the running turn (approvalStore is fed by the adapter on tool.approval.required). */
 export function ApprovalBar() {
   const items = useSyncExternalStore(approvalStore.subscribe, approvalStore.list, approvalStore.list);
@@ -113,12 +125,20 @@ export function ApprovalBar() {
     <div className="approvals" data-testid="approval-bar">
       {items.map((item) => {
         const tool = item.tools[0];
+        const steps = stepLines(tool?.args);
         return (
           <div className="approval" key={item.key}>
             <span className="approval__text">
               {t("{tool} 실행을 승인할까요?", { tool: tool?.name ?? t("도구") })}
-              <span className="approval__args">{argHint(tool?.args)}</span>
+              {steps.length === 0 ? <span className="approval__args">{argHint(tool?.args)}</span> : null}
             </span>
+            {steps.length > 0 ? (
+              <ol className="approval__steps" data-testid="approval-steps" tabIndex={0}>
+                {steps.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ol>
+            ) : null}
             <span className="approval__actions">
               {item.allowedDecisions.map((d) => (
                 <button
