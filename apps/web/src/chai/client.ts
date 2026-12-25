@@ -6,6 +6,7 @@
 import type { ThreadMessageLike } from "@assistant-ui/react";
 
 import { authHeaders, promptForToken } from "./auth";
+import { apiUrl } from "../micro/basePath";
 
 type MessageContent = NonNullable<ThreadMessageLike["content"]>;
 
@@ -54,8 +55,9 @@ type ThreadResponse = {
 };
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  let res = await fetch(path, authHeaders(init));
-  if (res.status === 401 && promptForToken()) res = await fetch(path, authHeaders(init));
+  const url = apiUrl(path);
+  let res = await fetch(url, authHeaders(init));
+  if (res.status === 401 && promptForToken()) res = await fetch(url, authHeaders(init));
   if (!res.ok) {
     const raw = (await res.text()).slice(0, 500);
     let detail = raw;
@@ -159,7 +161,7 @@ export const uploadWorkspaceFile = (id: string, path: string, name: string, data
   send<{ entry: WorkspaceEntry }>(`/v1/workspaces/${encodeURIComponent(id)}/upload`, "POST", { path, name, data });
 
 export const workspaceDownloadUrl = (id: string, path: string) =>
-  `/v1/workspaces/${encodeURIComponent(id)}/download?path=${encodeURIComponent(path)}`;
+  apiUrl(`/v1/workspaces/${encodeURIComponent(id)}/download?path=${encodeURIComponent(path)}`);
 
 export const listSessions = (limit = 30, workspaceId?: string | null, general = false) =>
   json<{ sessions: SessionInfo[] }>(
@@ -267,7 +269,7 @@ export async function resumeThread(
   provider?: string | null,
   workspaceId: string | null = null,
 ): Promise<void> {
-  const res = await fetch(`/v1/threads/${encodeURIComponent(threadId)}/resume`, authHeaders({
+  const res = await fetch(apiUrl(`/v1/threads/${encodeURIComponent(threadId)}/resume`), authHeaders({
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -287,7 +289,7 @@ export const cancelRun = (threadId: string) =>
   json<{ cancelled: boolean; reason?: string }>(`/v1/threads/${encodeURIComponent(threadId)}/cancel`, { method: "POST" });
 
 export const fileUrl = (threadId: string, path: string) =>
-  `/v1/threads/${encodeURIComponent(threadId)}/files/${path.replace(/^\//, "")}`;
+  apiUrl(`/v1/threads/${encodeURIComponent(threadId)}/files/${path.replace(/^\//, "")}`);
 
 export type MemoryInfo = {
   namespace: string;

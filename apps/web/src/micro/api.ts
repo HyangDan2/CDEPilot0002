@@ -3,10 +3,12 @@
  * Everything else goes through the vendored CHAI web adapter in ../chai.
  */
 import { authHeaders, promptForToken } from "../chai/auth";
+import { apiUrl } from "./basePath";
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  let res = await fetch(path, authHeaders(init));
-  if (res.status === 401 && promptForToken()) res = await fetch(path, authHeaders(init));
+  const url = apiUrl(path);
+  let res = await fetch(url, authHeaders(init));
+  if (res.status === 401 && promptForToken()) res = await fetch(url, authHeaders(init));
   return res;
 }
 

@@ -1,4 +1,5 @@
 import { authHeaders, promptForToken } from "./auth";
+import { apiUrl } from "../micro/basePath";
 
 /**
  * CHAI Host SSE 계약 클라이언트 — 7종 이벤트만 인정한다.
@@ -109,8 +110,9 @@ export async function* streamSSE(
   body: Record<string, unknown>,
   signal: AbortSignal,
 ): AsyncGenerator<ChaiEvent, void, unknown> {
+  const url = apiUrl(path);
   const request = (): Promise<Response> =>
-    fetch(path, authHeaders({
+    fetch(url, authHeaders({
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(body),
@@ -142,8 +144,9 @@ export async function* streamSSE(
 }
 
 export async function getHealth(): Promise<Health> {
-  let res = await fetch("/healthz", authHeaders());
-  if (res.status === 401 && promptForToken()) res = await fetch("/healthz", authHeaders());
+  const url = apiUrl("/healthz");
+  let res = await fetch(url, authHeaders());
+  if (res.status === 401 && promptForToken()) res = await fetch(url, authHeaders());
   if (!res.ok) throw new Error(`healthz HTTP ${res.status}`);
   return (await res.json()) as Health;
 }

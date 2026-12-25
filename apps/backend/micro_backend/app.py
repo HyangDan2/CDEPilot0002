@@ -224,6 +224,9 @@ class Gateway:
         # pages served from another origin than this backend (comma-separated, e.g. https://office.example)
         self.page_origins = frozenset(
             o.strip().rstrip("/") for o in os.environ.get("MICRO_PAGE_ORIGINS", "").split(",") if o.strip())
+        # optional reverse-proxy subpath prefix when the proxy forwards requests unstripped (e.g. /admin/micro-agent)
+        raw_base = os.environ.get("MICRO_BASE_PATH", "").strip().rstrip("/")
+        self.base_path = ("/" + raw_base.lstrip("/")) if raw_base and raw_base != "/" else ""
 
     # ------------------------------------------------------------------ helpers
     async def _send(self, send, status: int, body, ctype="application/json", headers=()):
@@ -266,15 +269,27 @@ class Gateway:
             if not msg.get("more_body"):
                 return b"".join(chunks)
 
+    def _strip_base(self, scope: dict) -> dict:
+        if not self.base_path:
+            return scope
+        path = scope.get("path", "")
+        if path == self.base_path or path.startswith(self.base_path + "/"):
+            stripped = path[len(self.base_path):] or "/"
+            root_path = (scope.get("root_path") or "").rstrip("/") + self.base_path
+            return {**scope, "path": stripped, "root_path": root_path}
+        return scope
+
     # ------------------------------------------------------------------ ASGI
     async def __call__(self, scope, receive, send):
         if scope["type"] == "websocket":
+            scope = self._strip_base(scope)
             if scope["path"] == "/v1/page/ws" and self._pages_enabled():
                 return await self.ctx["pages"].serve(scope, receive, send, self.page_origins)  # one-time ticket inside
             await receive()
             return await send({"type": "websocket.close", "code": 1008})
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
+        scope = self._strip_base(scope)
         path, method = scope["path"], scope["method"]
         if path == "/healthz" and not self._authorized(scope):
             # liveness only: settings paths, provider list and tool registry stay behind the token

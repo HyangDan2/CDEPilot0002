@@ -11,7 +11,7 @@ import {
   type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
-import { ChevronRight, Copy, Paperclip, Square, ArrowUp, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Copy, Paperclip, Square, ArrowUp, X } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import remarkGfm from "remark-gfm";
 
@@ -117,6 +117,24 @@ function stepLines(args: unknown): string[] {
   return (list ?? []).map((step) => Object.values(step).map(flat).join(" · "));
 }
 
+/** Collect field paths whose value is explicitly empty/blank (null, undefined, or whitespace-only string). */
+function emptyValuePaths(value: unknown, path = "", out: string[] = []): string[] {
+  if (value === null || value === undefined || (typeof value === "string" && value.trim() === "")) {
+    if (path) out.push(path);
+    return out;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, idx) => emptyValuePaths(item, `${path}[${idx + 1}]`, out));
+    return out;
+  }
+  if (typeof value === "object") {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      emptyValuePaths(v, path ? `${path}.${k}` : k, out);
+    }
+  }
+  return out;
+}
+
 /** Live approvals for the running turn (approvalStore is fed by the adapter on tool.approval.required). */
 export function ApprovalBar() {
   const items = useSyncExternalStore(approvalStore.subscribe, approvalStore.list, approvalStore.list);
@@ -126,6 +144,7 @@ export function ApprovalBar() {
       {items.map((item) => {
         const tool = item.tools[0];
         const steps = stepLines(tool?.args);
+        const empties = emptyValuePaths(tool?.args);
         return (
           <div className="approval" key={item.key}>
             <span className="approval__text">
@@ -138,6 +157,20 @@ export function ApprovalBar() {
                   <li key={i}>{s}</li>
                 ))}
               </ol>
+            ) : null}
+            {empties.length > 0 ? (
+              <div className="approval__warning" role="note" data-testid="approval-empty-warning">
+                <AlertTriangle size={14} aria-hidden className="approval__warning-icon" />
+                <span>
+                  {t("빈 값이 포함되어 있습니다 ({n}건)", { n: empties.length })}{": "}
+                  <code className="approval__warning-paths">
+                    {empties.slice(0, 5).join(", ")}
+                    {empties.length > 5 ? t(" 외 {n}건", { n: empties.length - 5 }) : ""}
+                  </code>
+                  {" — "}
+                  {t("계속 승인하거나 거절할 수 있습니다.")}
+                </span>
+              </div>
             ) : null}
             <span className="approval__actions">
               {item.allowedDecisions.map((d) => (

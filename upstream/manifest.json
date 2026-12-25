@@ -180,7 +180,10 @@
         "client.ts": {
           "upstream_path": "apps/web/src/chai/client.ts",
           "upstream_blob_sha": "ad23c03bfae2f0a5772d4bb91dafa08c2ce1202a",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P05"
+          ]
         },
         "desktop.ts": {
           "upstream_path": "apps/web/src/chai/desktop.ts",
@@ -195,12 +198,18 @@
         "settings.ts": {
           "upstream_path": "apps/web/src/chai/settings.ts",
           "upstream_blob_sha": "53c4edd02728e81a9f5f167335a67ff6307328c5",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P05"
+          ]
         },
         "sse.ts": {
           "upstream_path": "apps/web/src/chai/sse.ts",
           "upstream_blob_sha": "3cf440c7b0fef4c559c445c71764db12826e057a",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P05"
+          ]
         }
       },
       "local_additions": []
@@ -240,7 +249,10 @@
         "vite.config.ts": {
           "upstream_path": "apps/web/vite.config.ts",
           "upstream_blob_sha": "6986350213ec3a717f55a4cedb8d00cf6a2f481a",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P06"
+          ]
         }
       }
     },
@@ -750,6 +762,18 @@
       "module": "web-package",
       "file": "package-lock.json",
       "purpose": "one tarball URL moved from a regional npm mirror to registry.npmjs.org (same integrity hash)"
+    },
+    {
+      "id": "MW-P05",
+      "module": "web-adapter/chai",
+      "file": "client.ts, settings.ts, sse.ts",
+      "purpose": "resolve root-relative API and health URLs through src/micro/basePath.ts so subpath deployments (e.g. /admin/micro-agent/) work without changing default / behavior"
+    },
+    {
+      "id": "MW-P06",
+      "module": "web-package",
+      "file": "vite.config.ts",
+      "purpose": "configure Vite base from VITE_BASE_PATH (default /) for reverse-proxy subpath builds"
     },
     {
       "id": "MD-P01",

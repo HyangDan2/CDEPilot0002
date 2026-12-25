@@ -5,7 +5,17 @@ import react from "@vitejs/plugin-react";
 const API_ORIGIN = process.env.CHAI_API_ORIGIN ?? "http://127.0.0.1:8787";
 const PORT = Number(process.env.CHAI_WEB_PORT ?? 5173);
 
+function normalizeBase(raw: string | undefined): string {
+  const value = (raw ?? "/").trim();
+  if (!value || value === "/") return "/";
+  const withLead = value.startsWith("/") ? value : `/${value}`;
+  return withLead.endsWith("/") ? withLead : `${withLead}/`;
+}
+
+const BASE_PATH = normalizeBase(process.env.VITE_BASE_PATH);
+
 export default defineConfig({
+  base: BASE_PATH,
   plugins: [react()],
   server: {
     host: "127.0.0.1",
