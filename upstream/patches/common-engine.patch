@@ -627,6 +627,43 @@ index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821
 +        if not allowlisted(str(request.tool_call.get("name") or ""), self.patterns):
 +            return self._denied(request)
 +        return await handler(request)
+diff --git a/model.py b/model.py
+index 882e88707abcfe48bdebce3d3a68308bdafa51a5..c167ad0ff03960fd6c553e96d4254c40da4d55e0 100644
+--- a/model.py
++++ b/model.py
+@@ -7,6 +7,8 @@ kind=ollama  -> Ollama native /api (langchain-ollama)
+ 
+ from __future__ import annotations
+ 
++from urllib.parse import urlsplit
++
+ from .config import ProviderProfile
+ 
+ 
+@@ -46,7 +48,22 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
+         else:
+             raise ValueError(f"{profile.name}: 추론 제어가 지원되지 않습니다")
+ 
+-    return ChatOpenAI(
++    class CompatibleChatOpenAI(ChatOpenAI):
++        """Strict OpenAI-compatible servers (DTA, AI Gateway) refuse two shapes only OpenAI itself needs:
++        max_completion_tokens, and message content as a list of text parts."""
++
++        def _get_request_payload(self, input_, *, stop=None, **kwargs):
++            payload = super()._get_request_payload(input_, stop=stop, **kwargs)
++            if "max_completion_tokens" in payload:
++                payload["max_tokens"] = payload.pop("max_completion_tokens")
++            for message in payload.get("messages", []):
++                parts = message.get("content")
++                if isinstance(parts, list) and all(isinstance(p, dict) and p.get("type") == "text" for p in parts):
++                    message["content"] = "\n\n".join(p["text"] for p in parts)
++            return payload
++
++    client = ChatOpenAI if urlsplit(profile.base_url).hostname == "api.openai.com" else CompatibleChatOpenAI
++    return client(
+         base_url=profile.base_url,
+         # OpenAI 호환 서버는 키 헤더가 필요하다. 로컬 무인증 엔드포인트에서는 아무 값이나 보내도 통과한다.
+         api_key=profile.api_key or "unused",
 diff --git a/user_settings.py b/user_settings.py
 index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..e3a15d90149accaa8122a457aff609a41deac166 100644
 --- a/user_settings.py

@@ -95,8 +95,10 @@
         "model.py": {
           "upstream_path": "apps/host/chai_host/model.py",
           "upstream_blob_sha": "882e88707abcfe48bdebce3d3a68308bdafa51a5",
-          "status": "unmodified",
-          "patches": []
+          "status": "patched",
+          "patches": [
+            "MA-P10"
+          ]
         },
         "recall.py": {
           "upstream_path": "apps/host/chai_host/recall.py",
@@ -711,6 +713,12 @@
       "module": "common-engine/chai_host",
       "file": "agent.py, app.py, mcp.py",
       "purpose": "extension points so the product can keep one MCP session per conversation and accept MCP servers inside a page (transport page): load_mcp, mcp_epoch, gated_mcp_tools, mcp_catalog; resume now applies the same approval rule that raised the card (per-tool approvals were refused with 409)"
+    },
+    {
+      "id": "MA-P10",
+      "module": "common-engine/chai_host",
+      "file": "model.py",
+      "purpose": "strict OpenAI-compatible servers: send max_tokens instead of max_completion_tokens and text-only content as a string; DTA refused both with 422"
     },
     {
       "id": "MW-P01",

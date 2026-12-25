@@ -7,6 +7,8 @@ kind=ollama  -> Ollama native /api (langchain-ollama)
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from .config import ProviderProfile
 
 
@@ -46,7 +48,22 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
         else:
             raise ValueError(f"{profile.name}: 추론 제어가 지원되지 않습니다")
 
-    return ChatOpenAI(
+    class CompatibleChatOpenAI(ChatOpenAI):
+        """Strict OpenAI-compatible servers (DTA, AI Gateway) refuse two shapes only OpenAI itself needs:
+        max_completion_tokens, and message content as a list of text parts."""
+
+        def _get_request_payload(self, input_, *, stop=None, **kwargs):
+            payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+            if "max_completion_tokens" in payload:
+                payload["max_tokens"] = payload.pop("max_completion_tokens")
+            for message in payload.get("messages", []):
+                parts = message.get("content")
+                if isinstance(parts, list) and all(isinstance(p, dict) and p.get("type") == "text" for p in parts):
+                    message["content"] = "\n\n".join(p["text"] for p in parts)
+            return payload
+
+    client = ChatOpenAI if urlsplit(profile.base_url).hostname == "api.openai.com" else CompatibleChatOpenAI
+    return client(
         base_url=profile.base_url,
         # OpenAI 호환 서버는 키 헤더가 필요하다. 로컬 무인증 엔드포인트에서는 아무 값이나 보내도 통과한다.
         api_key=profile.api_key or "unused",
