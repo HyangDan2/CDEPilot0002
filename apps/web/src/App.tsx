@@ -47,9 +47,10 @@ function storedThread(): string | null {
     return null;
   }
 }
-function storeThread(id: string) {
+function storeThread(id: string | null) {
   try {
-    localStorage.setItem(THREAD_KEY, id);
+    if (id) localStorage.setItem(THREAD_KEY, id);
+    else localStorage.removeItem(THREAD_KEY);
   } catch {
     /* storage blocked */
   }
@@ -127,7 +128,7 @@ export default function App() {
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [bootError, setBootError] = useState("");
-  const [threadId, setThreadId] = useState<string>(() => storedThread() ?? newId());
+  const [threadId, setThreadId] = useState<string>(newId);
   const [initial, setInitial] = useState<ThreadMessageLike[] | null>(null);
   const [pending, setPending] = useState<PendingApproval[]>([]);
   const [ready, setReady] = useState(false);
@@ -189,12 +190,20 @@ export default function App() {
   );
 
   const openThread = useCallback(
-    async (id: string) => {
+    async (id: string, restore = true) => {
       setReady(false);
       setObs(null);
       setAttachments([]);
-      storeThread(id);
+      storeThread(mods.sessions === false ? null : id);
       setThreadId(id);
+      if (!restore) {
+        setInitial(null);
+        setPending([]);
+        setFiles([]);
+        setMount((n) => n + 1);
+        setReady(true);
+        return;
+      }
       try {
         const loaded = await loadThread(id);
         setInitial(loaded.messages.length ? loaded.messages : null);
@@ -207,19 +216,21 @@ export default function App() {
       setMount((n) => n + 1);
       setReady(true);
     },
-    [refreshFiles],
+    [refreshFiles, mods.sessions],
   );
 
   useEffect(() => {
     if (!profile) return;
-    void openThread(threadId);
+    // sessions off: every page load is a new conversation, whatever an earlier version stored
+    const saved = mods.sessions === false ? null : storedThread();
+    void openThread(saved ?? threadId, saved !== null);
     refreshSessions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
   const newChat = () => {
     setDrawer(false);
-    void openThread(newId());
+    void openThread(newId(), false);
   };
 
   // When a run settles, pick up artifacts and session titles.

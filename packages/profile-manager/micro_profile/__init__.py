@@ -37,7 +37,7 @@ BUILTIN = set(FS_READ + FS_WRITE + FS_DELETE + ALWAYS_DENIED + ["task", "write_t
 RUNTIME_MODULES = {"chat": True, "attachments": True, "artifacts": True, "sessions": True, "mcp": True,
                    "workspace": True, "memory": True, "subagents": True, "skills": True, "approval": True,
                    "shell": False}
-DEFAULT_MODULES = {"attachments": True, "artifacts": True, "sessions": True, "mcp": False, "workspace": False,
+DEFAULT_MODULES = {"attachments": True, "artifacts": True, "sessions": False, "mcp": False, "workspace": False,
                    "memory": False, "subagents": False, "skills": False}
 SECRET_KEY = re.compile(r"(key|token|secret|password|passwd|authorization|cookie)", re.I)
 LOGO_MAX_BYTES = 256 * 1024

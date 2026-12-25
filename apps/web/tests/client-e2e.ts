@@ -75,8 +75,14 @@ const t4 = tid("cancel");
 const d = await drive(P.slow, t4, 1500);
 check("cancel_marks_incomplete", d.last.status.type === "incomplete" && d.obs.phase === "cancelled", d.last.status);
 
-const sessions = (await listSessions(50)).map((s: any) => s.thread_id);
-check("history_lists_sessions", sessions.includes(t1) && sessions.includes(t3), { count: sessions.length });
+if (kind === "real") {
+  // the bundled profile saves no conversations (modules.sessions: false)
+  const refused = await listSessions(50).then(() => false, () => true);
+  check("history_is_off", refused);
+} else {
+  const sessions = (await listSessions(50)).map((s: any) => s.thread_id);
+  check("history_lists_sessions", sessions.includes(t1) && sessions.includes(t3), { count: sessions.length });
+}
 
 const restored = await loadThread(t1);
 check("history_restores_thread", restored.messages.length >= 2 && restored.pending.length === 0,

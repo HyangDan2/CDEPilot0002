@@ -155,6 +155,7 @@ my-agent/
 | `system_prompt` 또는 `system_prompt_file` | 시스템 프롬프트(직접 또는 같은 폴더의 파일) |
 | `provider.name`, `provider.model`, `provider.base_url` | 기본 Provider. **키는 넣을 수 없습니다** |
 | `modules.*` | 기능 켜고 끄기: attachments, artifacts, sessions, mcp, workspace, memory, subagents, skills. 엔진이 지원하지 않는 기능을 켜면 검증 오류 |
+| `modules.sessions` | 기본 `false`: 화면을 열 때마다 새 대화로 시작하고 대화를 저장하지 않습니다. `true`면 대화 기록을 디스크에 저장하고 이어서 엽니다 |
 | `tools.allow` | 허용 도구 목록. `mcpilot_*` 같은 패턴, `!이름`으로 제외 가능. 목록에 없는 도구는 실행 단계에서 차단됩니다 |
 | `tools.approval_required` | 실행 전에 사용자 승인이 필요한 도구 |
 | `mcp.servers` | MCP 서버 프리셋. `${ENV}` 형태로 경로를 넣을 수 있고, 비밀값은 환경변수나 설정 화면으로만 전달 |
