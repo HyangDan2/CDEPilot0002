@@ -89,9 +89,6 @@ class FakePage:
                 self.cells[args["cell"]] = args["value"]
                 if self.drop_on_write:
                     return await ws.close()
-            if name == "office_apply":
-                for change in args["changes"]:
-                    self.cells[change["cell"]] = change["value"]
             result = {"content": [{"type": "text", "text": f"{args.get('cell')}={self.cells.get(args.get('cell'))}{self.big}"}]}
         else:
             result = {}
@@ -220,25 +217,15 @@ def list_page(be):
     p.stop()
 
 
-def test_a_list_sent_as_text_is_opened_before_the_approval(be, list_page):
-    broken = '[{"cell": "B1", "value": "]}"}, {"cell": "B2", "value": "2"}'  # the last bracket is missing
+@pytest.mark.parametrize("changes", ['[{"cell": "B1", "value": "1"}]', "B1=1", [{"cell": "B1"}]])
+def test_the_engine_does_not_judge_arguments(be, list_page, changes):
+    """The model's arguments reach the approval card and the page unchanged; the page's tool decides about them."""
     with be.client() as c:
         t = new_thread(c, list_page)
-        ev = call(c, t, "office_apply", changes=broken)
-        card = next(e for e in ev if e["type"] == "tool.approval.required")
-        assert [x["cell"] for x in card["tools"][0]["args"]["changes"]] == ["B1", "B2"]
-        assert not list_page.calls("office_apply")
+        card = next(e for e in call(c, t, "office_apply", changes=changes) if e["type"] == "tool.approval.required")
+        assert card["tools"][0]["args"]["changes"] == changes and not list_page.calls("office_apply")
         sse_events(c, f"/v1/threads/{t}/resume", {"decisions": [{"type": "approve"}]})
-        assert (list_page.cells["B1"], list_page.cells["B2"]) == ("]}", "2")
-
-
-@pytest.mark.parametrize("changes", ['[{"cell": "B1", "value": "1"]', '[{"cell": "B1", "value": "1', "B1=1",
-                                     [{"cell": "B1"}]])
-def test_a_malformed_change_is_refused_without_an_approval(be, list_page, changes):
-    with be.client() as c:
-        ev = call(c, new_thread(c, list_page), "office_apply", changes=changes)
-        assert ev[-1]["status"] == "completed" and not any(e["type"] == "tool.approval.required" for e in ev)
-        assert "INVALID_ARGUMENTS" in text(ev) and not list_page.calls("office_apply")
+        assert len(list_page.calls("office_apply")) == 1
 
 
 def test_model_gets_the_whole_result(be, page):

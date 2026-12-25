@@ -34,7 +34,6 @@ from .micro_policy import allowlisted  # [MA-P04]
 from .model import build_chat_model
 from .recall import RecallIndex
 from .sessions import SessionStore
-from .tool_args import ToolArgumentsMiddleware
 from .tools import TOOLS, make_recall_tool
 from .workspaces import WorkspaceStore
 
@@ -302,15 +301,14 @@ class HostRuntime:
         gated = self.gated_mcp_tools(plan["effective"], mcp_tools, status)
         allowed = list(next(iter(self.settings.interrupt_tools.values()),
                             {"allowed_decisions": ["approve", "reject"]})["allowed_decisions"])
-        arguments = ToolArgumentsMiddleware(mcp_tools)  # [MA-P11]
         for name in sorted(gated & available):
-            interrupt_on[name] = {"allowed_decisions": allowed, "when": arguments.needs_approval}
+            interrupt_on[name] = {"allowed_decisions": allowed}
 
         def offered(name: str) -> bool:
             return allowlisted(name, self.settings.tool_allowlist)
 
         # [MA-P12] 쓸 수 없는 도구를 쓰라고 안내하지 않는다.
-        middleware = [*([TodoListMiddleware()] if offered("write_todos") else []), SubagentFailureMiddleware(), arguments]
+        middleware = [*([TodoListMiddleware()] if offered("write_todos") else []), SubagentFailureMiddleware()]
         if self.settings.tool_allowlist is not None:
             # [CDEPilot0002 patch MA-P04] Profile Tool Allowlist는 런타임에서 강제한다(모델 노출 + 실행 모두).
             from .micro_policy import ToolAllowlistMiddleware

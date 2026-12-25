@@ -47,7 +47,6 @@
             "MA-P04",
             "MA-P05",
             "MA-P06",
-            "MA-P11",
             "MA-P12"
           ]
         },
@@ -140,10 +139,6 @@
         {
           "path": "micro_policy.py",
           "purpose": "Tool allowlist middleware (AC-08 runtime enforcement); used by MA-P04"
-        },
-        {
-          "path": "tool_args.py",
-          "purpose": "shape and check tool arguments before the approval (MA-P11)"
         }
       ]
     },
@@ -725,12 +720,6 @@
       "module": "common-engine/chai_host",
       "file": "model.py",
       "purpose": "strict OpenAI-compatible servers: send max_tokens instead of max_completion_tokens and text-only content as a string; DTA refused both with 422"
-    },
-    {
-      "id": "MA-P11",
-      "module": "common-engine/chai_host",
-      "file": "agent.py, tool_args.py",
-      "purpose": "open list and object arguments a model sent as JSON strings before the approval card is built; refuse MCP calls that do not match the tool schema without an approval and without sending them"
     },
     {
       "id": "MA-P12",
