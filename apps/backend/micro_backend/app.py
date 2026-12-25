@@ -347,6 +347,10 @@ class Gateway:
 
 def build(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None):
     ctx = configure(profile_ref, data_dir, web_dir)
-    from chai_host.app import create_app  # imported only after the profile env is applied
+    import chai_host.app as engine  # imported only after the profile env is applied
 
-    return Gateway(create_app(), ctx=ctx), ctx
+    if not ctx["profile"].modules().get("sessions", False):
+        from .ephemeral import EphemeralRuntime
+
+        engine.HostRuntime = EphemeralRuntime  # the engine's lifespan looks this name up when it starts
+    return Gateway(engine.create_app(), ctx=ctx), ctx

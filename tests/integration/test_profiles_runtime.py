@@ -20,9 +20,61 @@ def stop(b):
 
 def test_disabled_modules_are_blocked(real_backend):
     with real_backend.client() as c:
-        for path in ("/v1/workspaces", "/v1/mcp", "/v1/memory", "/v1/skills"):
+        for path in ("/v1/workspaces", "/v1/mcp", "/v1/memory", "/v1/skills", "/v1/sessions"):
             assert c.get(path).status_code == 403, path
-        assert c.get("/v1/sessions").status_code == 200
+
+
+def test_conversation_is_not_saved(tmp_path, mock_llm):
+    """sessions: false -> turns and approvals work while running, nothing reaches the disk, a restart forgets."""
+    def on_disk(needle: bytes) -> list[str]:
+        return [str(f) for f in tmp_path.rglob("*") if f.is_file() and needle in f.read_bytes()]
+
+    b = start_real(tmp_path, mock_llm)
+    try:
+        with b.client() as c:
+            ev = sse_events(c, "/v1/runs", {"message": "zebra-secret-turn"})
+            tid = ev[0]["thread_id"]
+            ev = sse_events(c, "/v1/runs", {"message": "RECALL", "thread_id": tid})
+            assert "zebra-secret-turn" in "".join(e.get("delta", "") for e in ev)
+            ev = sse_events(c, "/v1/runs", {"message": 'CALL write_file {"file_path": "/z.md", "content": "zebra-file"}',
+                                            "thread_id": tid})
+            assert ev[-1]["status"] == "interrupted"
+            ev = sse_events(c, f"/v1/threads/{tid}/resume", {"decisions": [{"type": "approve"}]})
+            assert ev[-1]["status"] == "completed"
+            assert c.get(f"/v1/threads/{tid}/files/z.md").text == "zebra-file"
+            assert on_disk(b"zebra-") == []
+    finally:
+        stop(b)
+    assert on_disk(b"zebra-") == []
+    b = start_real(tmp_path, mock_llm)
+    try:
+        with b.client() as c:
+            assert c.get(f"/v1/threads/{tid}").json()["messages"] == []
+    finally:
+        stop(b)
+
+
+def test_idle_conversations_are_dropped(tmp_path):
+    code = """
+import asyncio, time
+from types import SimpleNamespace
+from pathlib import Path
+from micro_backend import paths; paths.ensure_import_paths()
+from micro_backend.ephemeral import EphemeralRuntime
+class S(SimpleNamespace):
+    def __getattr__(self, k): return None
+async def main():
+    r = EphemeralRuntime(S(data_dir=Path('.')))
+    await r.startup()
+    now = time.time()
+    for t in ('old', 'new'): await r.sessions.touch(t, title=t)
+    await r.sessions._db.execute("UPDATE sessions SET updated_at=? WHERE thread_id='old'", (now - 100,))
+    assert await r.forget_idle(now - 50) == 1
+    assert await r.sessions.get('old') is None and await r.sessions.get('new') is not None
+    await r.shutdown()
+asyncio.run(main())
+"""
+    subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=base_env(tmp_path), check=True, timeout=60)
 
 
 def test_hidden_tool_is_refused_at_runtime(real_backend, mock_llm):

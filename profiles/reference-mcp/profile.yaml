@@ -14,7 +14,7 @@ provider:
 modules:
   attachments: true
   artifacts: false
-  sessions: true
+  sessions: false          # every open starts a new conversation; nothing is saved
   mcp: true
   workspace: false
   memory: false

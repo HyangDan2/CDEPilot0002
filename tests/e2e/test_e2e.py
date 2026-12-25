@@ -8,6 +8,7 @@ without a provider key). MCP scenarios need a built MCPilot0001 (MCPILOT_HOME, o
 from __future__ import annotations
 
 import json
+import shutil
 import os
 import subprocess
 import threading
@@ -15,7 +16,7 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import MCPILOT_HOME, free_port, sse_events, start_real, wait_http
+from conftest import MCPILOT_HOME, ROOT, free_port, sse_events, start_real, wait_http
 
 MCPILOT = MCPILOT_HOME
 HAS_MCPILOT = bool(MCPILOT and Path(MCPILOT, "apps/server/dist/main.js").is_file())
@@ -231,7 +232,13 @@ def test_e2e_09b_mcp_tool_failure_and_recovery(mcp_backend):
 
 # E2E-10 ----------------------------------------------------------------------------------------------
 def test_e2e_10_session_restore_after_restart(tmp_path, mock_llm):
-    b = start_real(tmp_path, mock_llm)
+    """Only for a profile that turns sessions on; the bundled ones never save a conversation."""
+    prof = tmp_path / "keeps-sessions"
+    shutil.copytree(ROOT / "profiles" / "general", prof)
+    text = (prof / "profile.yaml").read_text(encoding="utf-8")
+    assert "sessions: false" in text
+    (prof / "profile.yaml").write_text(text.replace("sessions: false", "sessions: true"), encoding="utf-8")
+    b = start_real(tmp_path, mock_llm, str(prof))
     try:
         with b.client() as c:
             tid = run(c, "remember kiwi")[0]["thread_id"]
@@ -241,7 +248,7 @@ def test_e2e_10_session_restore_after_restart(tmp_path, mock_llm):
             assert pending[-1]["status"] == "interrupted"
     finally:
         stop(b)
-    b = start_real(tmp_path, mock_llm)   # same data dir, new process
+    b = start_real(tmp_path, mock_llm, str(prof))   # same data dir, new process
     try:
         with b.client() as c:
             assert tid in {s["thread_id"] for s in c.get("/v1/sessions").json()["sessions"]}
