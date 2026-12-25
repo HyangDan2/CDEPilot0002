@@ -1,8 +1,8 @@
 diff --git a/agent.py b/agent.py
-index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250b5186627 100644
+index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..b8c89fb86c23e143c66885562064ef435a8da3a0 100644
 --- a/agent.py
 +++ b/agent.py
-@@ -28,8 +28,9 @@ from langgraph.errors import GraphBubbleUp
+@@ -28,11 +28,13 @@ from langgraph.errors import GraphBubbleUp
  from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, ProviderProfile, Settings, SKILLS_NAMESPACE, SKILLS_ROUTE,
                       WORKSPACE_MEMORY_ROUTE, WORKSPACE_ROUTE, memory_namespaces, workspace_memory_namespace,
                       workspace_memory_sources)
@@ -13,7 +13,11 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
  from .model import build_chat_model
  from .recall import RecallIndex
  from .sessions import SessionStore
-@@ -122,6 +123,11 @@ class HostRuntime:
++from .tool_args import ToolArgumentsMiddleware
+ from .tools import TOOLS, make_recall_tool
+ from .workspaces import WorkspaceStore
+ 
+@@ -122,6 +124,11 @@ class HostRuntime:
          self.mcp_conflicts: list[dict] = []
          self.mcp_effective: dict[str, dict] = {}
          self.mcp_tool_servers: dict[str, str] = {}
@@ -25,7 +29,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
          self.tool_names: list[str] = [t.name for t in TOOLS] + ["recall"]
          self.native_tool_names: list[str] = [t.name for t in TOOLS] + ["recall"]
          self.sessions = SessionStore(settings.data_dir / "sessions.sqlite3")
-@@ -166,6 +172,38 @@ class HostRuntime:
+@@ -166,6 +173,38 @@ class HostRuntime:
              self._conn = None
          self._saver = None
  
@@ -64,7 +68,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
      def invalidate_agents(self) -> None:
          """제품 설정(P4-03)을 저장한 뒤 캐시된 그래프만 버린다.
  
-@@ -216,6 +254,31 @@ class HostRuntime:
+@@ -216,6 +255,31 @@ class HostRuntime:
          return {"registry": registry, "workspace": workspace, "session": session,
                  "effective": effective, "view": scoped_view(registry, workspace, session)}
  
@@ -96,7 +100,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
      async def _assemble(self, profile: ProviderProfile, workspace_root, cache_key: tuple,
                          generation: int) -> object:
          max_tokens = self.settings.max_tokens
-@@ -227,8 +290,7 @@ class HostRuntime:
+@@ -227,8 +291,7 @@ class HostRuntime:
          backend = self.backend(workspace_root, workspace_id)
  
          plan = await self.mcp_plan(workspace_id, thread_id)
@@ -106,7 +110,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
          scopes = memory_namespaces(workspace_id)
          recall_tool = make_recall_tool(index=self.recall, store=self.store,
                                         get_client=lambda: self.settings.embedding_client,
-@@ -236,16 +298,20 @@ class HostRuntime:
+@@ -236,16 +299,21 @@ class HostRuntime:
          tools, conflicts = merge_tools([*TOOLS, recall_tool], mcp_tools)
          available = {t.name for t in tools}
          interrupt_on = dict(self.settings.interrupt_tools)
@@ -117,10 +121,14 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
 +        gated = self.gated_mcp_tools(plan["effective"], mcp_tools, status)
          allowed = list(next(iter(self.settings.interrupt_tools.values()),
                              {"allowed_decisions": ["approve", "reject"]})["allowed_decisions"])
++        arguments = ToolArgumentsMiddleware(mcp_tools)  # [MA-P11]
          for name in sorted(gated & available):
-             interrupt_on[name] = {"allowed_decisions": allowed}
- 
-         middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
+-            interrupt_on[name] = {"allowed_decisions": allowed}
+-
+-        middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
++            interrupt_on[name] = {"allowed_decisions": allowed, "when": arguments.needs_approval}
++
++        middleware = [TodoListMiddleware(), SubagentFailureMiddleware(), arguments]
 +        if self.settings.tool_allowlist is not None:
 +            # [CDEPilot0002 patch MA-P04] Profile Tool Allowlist는 런타임에서 강제한다(모델 노출 + 실행 모두).
 +            from .micro_policy import ToolAllowlistMiddleware
@@ -131,7 +139,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
          trigger = self.settings.summary_trigger_tokens
          if trigger:
              # 이름이 같은 core middleware를 그 자리에서 교체한다(중복 compaction 없음).
-@@ -253,7 +319,7 @@ class HostRuntime:
+@@ -253,7 +321,7 @@ class HostRuntime:
                  model, backend=backend,
                  trigger=("tokens", trigger), keep=("messages", self.settings.summary_keep_messages)))
  
@@ -140,7 +148,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
          memory_sources = list(self.settings.memory_sources)
          if workspace_id:
              memory_sources += workspace_memory_sources()
-@@ -270,9 +336,7 @@ class HostRuntime:
+@@ -270,9 +338,7 @@ class HostRuntime:
              checkpointer=self.checkpointer,
              name="chai",
          )
@@ -151,7 +159,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250
          if generation != self._assembly_generation:
              # 조립 도중 설정이 바뀌었다. 이 요청은 조립된 그래프로 끝내되, 옛 도구 목록을
              # 새 Catalog/캐시에 덮어쓰지 않는다(다음 조립이 새 설정으로 다시 만든다).
-@@ -309,7 +373,7 @@ class HostRuntime:
+@@ -309,7 +375,7 @@ class HostRuntime:
          scope_sig = tuple(sorted((name, bool(policy_of(cfg).get("approval"))) for name, cfg in effective.items()))
          # FIX-06: 추론 값이 다르면 실제 모델 파라미터가 다르므로 그래프를 재사용하지 않는다.
          cache_key = (profile.name, max_tokens, workspace_key, workspace_id or "", thread_id or "", scope_sig,
@@ -664,6 +672,138 @@ index 882e88707abcfe48bdebce3d3a68308bdafa51a5..c167ad0ff03960fd6c553e96d4254c40
          base_url=profile.base_url,
          # OpenAI 호환 서버는 키 헤더가 필요하다. 로컬 무인증 엔드포인트에서는 아무 값이나 보내도 통과한다.
          api_key=profile.api_key or "unused",
+diff --git b/tool_args.py b/tool_args.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..6552efce5f9fbe981d294567148542f903a39728
+--- /dev/null
++++ b/tool_args.py
+@@ -0,0 +1,126 @@
++"""[CDEPilot0002 patch MA-P11] Tool arguments are brought into shape before the user is asked about them.
++
++Some models send a list as a JSON string, at times without its last bracket. Such a value is opened here, right
++after the model answered, so the approval card, the history and the tool all see the same list. What still does
++not match an MCP tool's schema is refused without an approval card and is never sent to the server.
++"""
++from __future__ import annotations
++
++import json
++from typing import Any
++
++from jsonschema import Draft202012Validator
++from jsonschema.exceptions import SchemaError
++from langchain.agents.middleware import AgentMiddleware
++from langchain_core.messages import AIMessage, ToolMessage
++
++CLOSERS = {"[": "]", "{": "}"}
++
++
++def close_brackets(text: str) -> str:
++    """Append closing brackets missing at the very end. Anything else that is broken stays broken."""
++    stack, in_string, escaped = [], False, False
++    for ch in text:
++        if in_string:
++            if escaped:
++                escaped = False
++            elif ch == "\\":
++                escaped = True
++            elif ch == '"':
++                in_string = False
++        elif ch == '"':
++            in_string = True
++        elif ch in CLOSERS:
++            stack.append(CLOSERS[ch])
++        elif ch in "]}" and (not stack or stack.pop() != ch):
++            return text
++    return text if in_string else text + "".join(reversed(stack))
++
++
++def shape(value: Any, schema: Any) -> Any:
++    """Open JSON strings where the schema wants a list or an object, and only there."""
++    if not isinstance(schema, dict):
++        return value
++    want = {"array": list, "object": dict}.get(schema.get("type") if isinstance(schema.get("type"), str) else "")
++    if want and isinstance(value, str):
++        try:
++            opened = json.loads(close_brackets(value.strip()))
++        except ValueError:
++            return value
++        value = opened if isinstance(opened, want) else value
++    if want is dict and isinstance(value, dict):
++        properties = schema.get("properties") or {}
++        return {k: shape(v, properties.get(k)) for k, v in value.items()}
++    if want is list and isinstance(value, list):
++        return [shape(v, schema.get("items")) for v in value]
++    return value
++
++
++def schema_of(tool: Any) -> dict | None:
++    schema = getattr(tool, "args_schema", None)
++    if isinstance(schema, dict):
++        return schema
++    try:
++        return tool.tool_call_schema.model_json_schema()
++    except Exception:  # noqa: BLE001 - a provider-side tool without a schema has nothing to shape
++        return None
++
++
++class ToolArgumentsMiddleware(AgentMiddleware):
++    name = "MicroToolArguments"
++
++    def __init__(self, mcp_tools: list):
++        super().__init__()
++        self._validators = {}
++        for tool in mcp_tools:
++            schema = getattr(tool, "args_schema", None)
++            if isinstance(schema, dict):
++                try:
++                    Draft202012Validator.check_schema(schema)
++                except SchemaError:
++                    continue  # the server judges its own calls; approval still applies
++                self._validators[tool.name] = Draft202012Validator(schema)
++
++    def problem(self, call: dict) -> str | None:
++        validator = self._validators.get(str(call.get("name") or ""))
++        error = next(validator.iter_errors(call.get("args") or {}), None) if validator else None
++        if error is None:
++            return None
++        where = ".".join(str(p) for p in error.absolute_path) or "arguments"
++        if isinstance(error.instance, str) and error.validator == "type":
++            return (f"{where} must be a JSON {error.validator_value}, but a string was sent and it is not valid JSON. "
++                    f"Send the {error.validator_value} itself, without quotes around it.")
++        return f"{where}: {error.message[:300]}"
++
++    def needs_approval(self, request) -> bool:
++        """An unusable call is refused in wrap_tool_call by the same check, so there is nothing to approve."""
++        return self.problem(request.tool_call) is None
++
++    def _shape(self, request, response):
++        schemas = {getattr(t, "name", ""): t for t in request.tools or []}
++        for message in getattr(response, "result", None) or []:
++            if isinstance(message, AIMessage) and message.tool_calls:
++                message.tool_calls = [
++                    {**call, "args": shape(call["args"], {**(schema_of(schemas.get(call["name"])) or {}), "type": "object"})}
++                    for call in message.tool_calls]
++        return response
++
++    def _refused(self, request) -> ToolMessage | None:
++        problem = self.problem(request.tool_call)
++        if problem is None:
++            return None
++        body = {"status": "error", "code": "INVALID_ARGUMENTS", "message": f"Nothing was changed. {problem}"}
++        return ToolMessage(content=json.dumps(body, ensure_ascii=False), name=request.tool_call["name"],
++                           tool_call_id=str(request.tool_call.get("id") or ""), status="error")
++
++    def wrap_model_call(self, request, handler):
++        return self._shape(request, handler(request))
++
++    async def awrap_model_call(self, request, handler):
++        return self._shape(request, await handler(request))
++
++    def wrap_tool_call(self, request, handler):
++        return self._refused(request) or handler(request)
++
++    async def awrap_tool_call(self, request, handler):
++        return self._refused(request) or await handler(request)
 diff --git a/user_settings.py b/user_settings.py
 index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..e3a15d90149accaa8122a457aff609a41deac166 100644
 --- a/user_settings.py
