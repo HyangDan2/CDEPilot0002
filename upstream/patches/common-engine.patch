@@ -1,5 +1,5 @@
 diff --git a/agent.py b/agent.py
-index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de357489647 100644
+index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..41df1b3bdfb817325dc18f06e3c8d250b5186627 100644
 --- a/agent.py
 +++ b/agent.py
 @@ -28,8 +28,9 @@ from langgraph.errors import GraphBubbleUp
@@ -64,7 +64,60 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de3
      def invalidate_agents(self) -> None:
          """제품 설정(P4-03)을 저장한 뒤 캐시된 그래프만 버린다.
  
-@@ -246,6 +284,13 @@ class HostRuntime:
+@@ -216,6 +254,31 @@ class HostRuntime:
+         return {"registry": registry, "workspace": workspace, "session": session,
+                 "effective": effective, "view": scoped_view(registry, workspace, session)}
+ 
++    # [CDEPilot0002 patch MA-P09] Extension points: the product keeps one MCP session per conversation.
++    def mcp_epoch(self, thread_id: str | None):
++        """Part of the agent cache key: changes when the conversation's MCP connections change."""
++        return None
++
++    async def load_mcp(self, servers: dict, thread_id: str | None = None) -> tuple[list, dict[str, dict]]:
++        return await load_mcp_tools_status(servers, tool_name_prefix=self.settings.mcp_tool_prefix)
++
++    def gated_mcp_tools(self, effective: dict, mcp_tools: list, status: dict[str, dict]) -> set[str]:
++        """MCP tools that need an approval: named in the profile, on a gated server, or marked by the loader."""
++        names = [t.name for t in mcp_tools]
++        gated = set(gate_names(mcp_tools, self.settings.mcp_interrupt)) | (set(self.settings.interrupt_tools) & set(names))
++        for server in approval_servers(effective):
++            # 서버 정책의 승인 요구는 Scope Override로 끌 수 없다(override 언어에 필드 없음).
++            gated.update(tools_of_server(mcp_tools, server, prefixed=self.settings.mcp_tool_prefix))
++        for info in status.values():
++            gated.update(info.get("gated") or [])
++        return gated
++
++    def mcp_catalog(self, effective: dict, mcp_tools: list, status: dict[str, dict]) -> dict[str, dict]:
++        gated = self.gated_mcp_tools(effective, mcp_tools, status)
++        return {tool: {"server": server, "schema_hash": schema_hash(info.get("schemas", {}).get(tool)),
++                       "approval": tool in gated}
++                for server, info in status.items() for tool in info.get("tools", [])}
++
+     async def _assemble(self, profile: ProviderProfile, workspace_root, cache_key: tuple,
+                         generation: int) -> object:
+         max_tokens = self.settings.max_tokens
+@@ -227,8 +290,7 @@ class HostRuntime:
+         backend = self.backend(workspace_root, workspace_id)
+ 
+         plan = await self.mcp_plan(workspace_id, thread_id)
+-        mcp_tools, status = await load_mcp_tools_status(
+-            plan["effective"], tool_name_prefix=self.settings.mcp_tool_prefix)
++        mcp_tools, status = await self.load_mcp(plan["effective"], thread_id or None)
+         scopes = memory_namespaces(workspace_id)
+         recall_tool = make_recall_tool(index=self.recall, store=self.store,
+                                        get_client=lambda: self.settings.embedding_client,
+@@ -236,16 +298,20 @@ class HostRuntime:
+         tools, conflicts = merge_tools([*TOOLS, recall_tool], mcp_tools)
+         available = {t.name for t in tools}
+         interrupt_on = dict(self.settings.interrupt_tools)
+-        gated = set(gate_names(mcp_tools, self.settings.mcp_interrupt))
+-        for server in approval_servers(plan["effective"]):
+-            # 서버 정책의 승인 요구는 Scope Override로 끌 수 없다(override 언어에 필드 없음).
+-            gated.update(tools_of_server(tools, server, prefixed=self.settings.mcp_tool_prefix))
++        gated = self.gated_mcp_tools(plan["effective"], mcp_tools, status)
+         allowed = list(next(iter(self.settings.interrupt_tools.values()),
+                             {"allowed_decisions": ["approve", "reject"]})["allowed_decisions"])
+         for name in sorted(gated & available):
              interrupt_on[name] = {"allowed_decisions": allowed}
  
          middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
@@ -78,7 +131,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de3
          trigger = self.settings.summary_trigger_tokens
          if trigger:
              # 이름이 같은 core middleware를 그 자리에서 교체한다(중복 compaction 없음).
-@@ -253,7 +298,7 @@ class HostRuntime:
+@@ -253,7 +319,7 @@ class HostRuntime:
                  model, backend=backend,
                  trigger=("tokens", trigger), keep=("messages", self.settings.summary_keep_messages)))
  
@@ -87,8 +140,28 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de3
          memory_sources = list(self.settings.memory_sources)
          if workspace_id:
              memory_sources += workspace_memory_sources()
+@@ -270,9 +336,7 @@ class HostRuntime:
+             checkpointer=self.checkpointer,
+             name="chai",
+         )
+-        catalog = {tool: {"server": server, "schema_hash": schema_hash(info.get("schemas", {}).get(tool)),
+-                          "approval": bool(policy_of(plan["effective"].get(server, {})).get("approval"))}
+-                   for server, info in status.items() for tool in info.get("tools", [])}
++        catalog = self.mcp_catalog(plan["effective"], mcp_tools, status)
+         if generation != self._assembly_generation:
+             # 조립 도중 설정이 바뀌었다. 이 요청은 조립된 그래프로 끝내되, 옛 도구 목록을
+             # 새 Catalog/캐시에 덮어쓰지 않는다(다음 조립이 새 설정으로 다시 만든다).
+@@ -309,7 +373,7 @@ class HostRuntime:
+         scope_sig = tuple(sorted((name, bool(policy_of(cfg).get("approval"))) for name, cfg in effective.items()))
+         # FIX-06: 추론 값이 다르면 실제 모델 파라미터가 다르므로 그래프를 재사용하지 않는다.
+         cache_key = (profile.name, max_tokens, workspace_key, workspace_id or "", thread_id or "", scope_sig,
+-                     reasoning or "default")
++                     reasoning or "default", self.mcp_epoch(thread_id))
+         cached = self._agents.get(cache_key)
+         if cached is not None:
+             return cached
 diff --git a/app.py b/app.py
-index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09bb31047e7 100644
+index 9f2e1f5520c35b164212b31c240bcf249defdf94..cde8e9886025dab31b754c774c4aa260d443f152 100644
 --- a/app.py
 +++ b/app.py
 @@ -37,6 +37,7 @@ from __future__ import annotations
@@ -99,7 +172,17 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
  import hmac
  import json
  import logging
-@@ -220,9 +221,22 @@ async def lifespan(app: FastAPI):
+@@ -65,8 +66,7 @@ from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, REPO_ROOT, SKILLS_NAMESPACE
+                      provider_names, store_key_for_route, workspace_memory_namespace, workspace_memory_sources)
+ from .embeddings import EmbeddingError
+ from .events import _interrupt_payload, format_sse, history_of, stream_run
+-from .mcp import load_mcp_tools_status
+-from .mcp_scope import McpScopeError, policy_of, schema_hash
++from .mcp_scope import McpScopeError, schema_hash
+ from .workspaces import WorkspaceError
+ 
+ log = logging.getLogger("chai.host.app")
+@@ -220,9 +220,22 @@ async def lifespan(app: FastAPI):
      start_parent_watchdog(os.environ.get("CHAI_PRODUCT", ""))
      log.info("host started: active=%s providers=%s gated=%s", runtime.settings.provider,
               ",".join(sorted(runtime.settings.providers)), sorted(runtime.settings.interrupt_tools))
@@ -122,7 +205,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
          for handle in list(app.state.runs.values()):
              handle.cancel()
          await runtime.shutdown()
-@@ -626,7 +640,14 @@ def create_app() -> FastAPI:
+@@ -626,7 +639,14 @@ def create_app() -> FastAPI:
                  "tools": sorted(catalog) if thread_id else app.state.runtime.mcp_tool_names,
                  "catalog": catalog, "status": app.state.runtime.mcp_status,
                  "conflicts": app.state.runtime.mcp_conflicts,
@@ -138,7 +221,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
  
      mutation_lock = asyncio.Lock()
  
-@@ -730,13 +751,26 @@ def create_app() -> FastAPI:
+@@ -730,13 +750,26 @@ def create_app() -> FastAPI:
                  "applied": "next-run"}
  
      @app.post("/v1/mcp/refresh")
@@ -169,7 +252,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
  
      @app.get("/v1/sessions")
      async def list_sessions(limit: int = 50, workspace_id: str | None = None, include_unbound: bool = False,
-@@ -962,7 +996,8 @@ def create_app() -> FastAPI:
+@@ -962,7 +995,8 @@ def create_app() -> FastAPI:
          async def pump():
              try:
                  async for event in stream_run(graph, inputs=inputs, profile=profile, thread_id=thread_id,
@@ -179,6 +262,22 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
                      await handle.queue.put(event)
                      if event["type"] == "run.end" and label == "run":
                          await app.state.runtime.sessions.increment(thread_id)
+@@ -1053,12 +1087,9 @@ def create_app() -> FastAPI:
+                 if looks_mcp:
+                     candidates.append(tool)
+             if candidates:
+-                live_tools, live_status = await load_mcp_tools_status(
+-                    plan["effective"], tool_name_prefix=settings.mcp_tool_prefix)
+-                current = {name: {"server": server,
+-                                   "schema_hash": schema_hash(info.get("schemas", {}).get(name)),
+-                                   "approval": bool(policy_of(plan["effective"].get(server, {})).get("approval"))}
+-                            for server, info in live_status.items() for name in info.get("tools", [])}
++                # [MA-P09] same session as the run, and the same approval rule that raised the card
++                live_tools, live_status = await app.state.runtime.load_mcp(plan["effective"], thread_id)
++                current = app.state.runtime.mcp_catalog(plan["effective"], live_tools, live_status)
+                 stale = []
+                 for tool in candidates:
+                     name = tool.get("name") or ""
 diff --git a/config.py b/config.py
 index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfab8758cee 100644
 --- a/config.py
@@ -235,7 +334,7 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
      """예외/응답 문자열에 키가 섞이지 않도록 치환한다."""
      out = text
 diff --git a/mcp.py b/mcp.py
-index 35af59f46ae3086c74c2163157323e4d41ac7c81..d6c0090a449d02fdb425e25241d3b66758c3ca8c 100644
+index 35af59f46ae3086c74c2163157323e4d41ac7c81..98266af035c2776a6fc4a0f020ee8163553fbaa2 100644
 --- a/mcp.py
 +++ b/mcp.py
 @@ -13,6 +13,7 @@ from __future__ import annotations
@@ -246,7 +345,16 @@ index 35af59f46ae3086c74c2163157323e4d41ac7c81..d6c0090a449d02fdb425e25241d3b667
  from typing import Any
  
  log = logging.getLogger("chai.host.mcp")
-@@ -136,3 +137,197 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
+@@ -43,7 +44,7 @@ def parse_servers(raw: str) -> dict[str, Any]:
+         elif cfg["transport"] in ("streamable_http", "sse"):
+             if not str(cfg.get("url") or "").startswith(("http://", "https://")):
+                 raise ValueError(f"CHAI_MCP_SERVERS.{name}: 원격 transport는 http(s) url 필수")
+-        else:
++        elif cfg["transport"] != "page":  # [MA-P09] page: a server inside an open web page, no address here
+             raise ValueError(f"CHAI_MCP_SERVERS.{name}: 지원하지 않는 transport {cfg['transport']}")
+         policy = cfg.get("policy")
+         if policy is not None and not isinstance(policy, dict):
+@@ -136,3 +137,199 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
          return [t.name for t in tools]
      prefix = f"{server}_"
      return [t.name for t in tools if t.name.startswith(prefix)]
@@ -263,6 +371,8 @@ index 35af59f46ae3086c74c2163157323e4d41ac7c81..d6c0090a449d02fdb425e25241d3b667
 +    started = time.monotonic()
 +    base = {"connected": False, "error": None, "server_info": None, "protocol_version": None,
 +            "list_changed": None, "tools": [], "schemas": {}, "output_schemas": {}, "descriptions": {}}
++    if cfg.get("transport") == "page":  # [MA-P09] connects from the browser side, per conversation
++        return {**base, "error": "화면이 열리면 연결됩니다", "duration_ms": 0, "diagnosis": None}
 +    try:
 +        from langchain_mcp_adapters.client import MultiServerMCPClient
 +    except ImportError:

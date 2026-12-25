@@ -287,7 +287,7 @@ def logo_file(profile: Profile) -> Path | None:
 
 
 def capabilities() -> dict:
-    return {"modules": dict(RUNTIME_MODULES), "mcp_transports": ["stdio", "streamable_http", "sse"],
+    return {"modules": dict(RUNTIME_MODULES), "mcp_transports": ["stdio", "streamable_http", "sse", "page"],
             "unsupported": sorted(k for k, v in RUNTIME_MODULES.items() if not v) + ALWAYS_DENIED}
 
 

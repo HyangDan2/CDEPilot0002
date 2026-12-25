@@ -60,11 +60,11 @@ import asyncio, time
 from types import SimpleNamespace
 from pathlib import Path
 from micro_backend import paths; paths.ensure_import_paths()
-from micro_backend.ephemeral import EphemeralRuntime
+from micro_backend.runtime import MicroRuntime
 class S(SimpleNamespace):
     def __getattr__(self, k): return None
 async def main():
-    r = EphemeralRuntime(S(data_dir=Path('.')))
+    r = MicroRuntime(S(data_dir=Path('.')), save_conversations=False)
     await r.startup()
     now = time.time()
     for t in ('old', 'new'): await r.sessions.touch(t, title=t)

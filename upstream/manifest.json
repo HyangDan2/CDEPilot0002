@@ -707,6 +707,12 @@
       "purpose": "rc.5 (WO-MA-R10-MCP-P0-DIAG-01 P1): when a stdio MCP probe fails, the same command is started once on its own (SDK default environment, same args/cwd, stdin open, stopped after 6 s) and its exit code, Fatal code, stderr tail, launch error and Node version are returned as probe.diagnosis and summarised in the error, so Settings > MCP shows the cause instead of a bare 'Connection closed'"
     },
     {
+      "id": "MA-P09",
+      "module": "common-engine/chai_host",
+      "file": "agent.py, app.py, mcp.py",
+      "purpose": "extension points so the product can keep one MCP session per conversation and accept MCP servers inside a page (transport page): load_mcp, mcp_epoch, gated_mcp_tools, mcp_catalog; resume now applies the same approval rule that raised the card (per-tool approvals were refused with 409)"
+    },
+    {
       "id": "MW-P01",
       "module": "web-adapter/chai",
       "file": "branding.ts",

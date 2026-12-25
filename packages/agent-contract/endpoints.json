@@ -1,8 +1,9 @@
 {
-  "contract_version": "1.1.0",
+  "contract_version": "1.2.0",
   "changelog": [
     {"version": "1.0.0", "date": "2026-12-14", "change": "frozen at Phase 00"},
-    {"version": "1.1.0", "date": "2026-12-14", "change": "additive: AgentProfile.ui.locale, AgentProfile.ui.logo, GET /v1/profile/logo; 1.0.0 clients and profiles stay valid"}
+    {"version": "1.1.0", "date": "2026-12-14", "change": "additive: AgentProfile.ui.locale, AgentProfile.ui.logo, GET /v1/profile/logo; 1.0.0 clients and profiles stay valid"},
+    {"version": "1.2.0", "date": "2026-12-25", "change": "additive: McpServer.transport page, POST /v1/page, POST /v1/page/bind, WS /v1/page/ws"}
   ],
   "transport": "HTTP JSON + SSE (text/event-stream, `event:` = type, `data:` = StreamEvent JSON)",
   "endpoints": [
@@ -23,6 +24,9 @@
     {"method": "GET", "path": "/v1/threads/{thread_id}/files/{path}", "response": "binary", "module": "artifacts"},
     {"method": "POST", "path": "/v1/runs", "request": "AgentRun", "response": "StreamEvent[] (SSE)"},
     {"method": "POST", "path": "/v1/threads/{thread_id}/resume", "request": "ResumeRequest", "response": "StreamEvent[] (SSE)"},
-    {"method": "POST", "path": "/v1/threads/{thread_id}/cancel", "response": "Cancellation"}
+    {"method": "POST", "path": "/v1/threads/{thread_id}/cancel", "response": "Cancellation"},
+    {"method": "POST", "path": "/v1/page", "request": "object {page_id?}", "response": "object {page_id, ticket, expires_in}", "module": "mcp"},
+    {"method": "POST", "path": "/v1/page/bind", "request": "object {page_id, thread_id}", "response": "object {page_id, connected}", "module": "mcp"},
+    {"method": "WS", "path": "/v1/page/ws", "request": "MCP JSON-RPC, one message per text frame; subprotocols mcp and ticket.<ticket>; the page is the MCP server", "response": "MCP JSON-RPC", "module": "mcp"}
   ]
 }

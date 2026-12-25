@@ -146,7 +146,7 @@ def test_contract_1_0_profiles_and_events_still_valid():
     sys.path.insert(0, str(ROOT / "packages" / "agent-contract"))
     from contract import CONTRACT_VERSION, validate
 
-    assert CONTRACT_VERSION == "1.1.0"
+    assert CONTRACT_VERSION == "1.2.0"
     v10_profile = {"schema": "micro-agent-profile/v1", "id": "old", "name": "Old",
                    "ui": {"title": "x", "density": "compact", "theme": "system", "suggestions": ["a"]}}
     assert validate("AgentProfile", v10_profile) == []
