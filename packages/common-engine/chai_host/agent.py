@@ -306,7 +306,11 @@ class HostRuntime:
         for name in sorted(gated & available):
             interrupt_on[name] = {"allowed_decisions": allowed, "when": arguments.needs_approval}
 
-        middleware = [TodoListMiddleware(), SubagentFailureMiddleware(), arguments]
+        def offered(name: str) -> bool:
+            return allowlisted(name, self.settings.tool_allowlist)
+
+        # [MA-P12] 쓸 수 없는 도구를 쓰라고 안내하지 않는다.
+        middleware = [*([TodoListMiddleware()] if offered("write_todos") else []), SubagentFailureMiddleware(), arguments]
         if self.settings.tool_allowlist is not None:
             # [CDEPilot0002 patch MA-P04] Profile Tool Allowlist는 런타임에서 강제한다(모델 노출 + 실행 모두).
             from .micro_policy import ToolAllowlistMiddleware
@@ -332,8 +336,8 @@ class HostRuntime:
             middleware=middleware,
             backend=backend,
             store=self.store,
-            memory=memory_sources,
-            skills=self.settings.skill_sources,
+            memory=memory_sources if offered("read_file") else None,  # [MA-P12]
+            skills=self.settings.skill_sources if offered("read_file") else None,
             interrupt_on=interrupt_on,
             checkpointer=self.checkpointer,
             name="chai",

@@ -139,7 +139,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(log, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps({"path": path, "model": payload.get("model"),
                                      "tools": tool_names(payload), "tool_params": tool_params(payload),
-                                     "user": last_user(payload.get("messages") or [])}) + "\n")
+                                     "system": [m.get("content") for m in payload.get("messages") or [] if m.get("role") == "system"],
+                                     "user": last_user(payload.get("messages") or [])}, ensure_ascii=False) + "\n")
         if path.endswith("/embeddings"):
             inputs = payload.get("input")
             inputs = [inputs] if isinstance(inputs, str) else (inputs or [""])

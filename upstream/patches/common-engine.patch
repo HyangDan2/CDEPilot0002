@@ -1,5 +1,5 @@
 diff --git a/agent.py b/agent.py
-index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..b8c89fb86c23e143c66885562064ef435a8da3a0 100644
+index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..176001e3d9b878b1f031f02b41cb8e32fbb81ef7 100644
 --- a/agent.py
 +++ b/agent.py
 @@ -28,11 +28,13 @@ from langgraph.errors import GraphBubbleUp
@@ -110,7 +110,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..b8c89fb86c23e143c66885562064ef43
          scopes = memory_namespaces(workspace_id)
          recall_tool = make_recall_tool(index=self.recall, store=self.store,
                                         get_client=lambda: self.settings.embedding_client,
-@@ -236,16 +299,21 @@ class HostRuntime:
+@@ -236,16 +299,25 @@ class HostRuntime:
          tools, conflicts = merge_tools([*TOOLS, recall_tool], mcp_tools)
          available = {t.name for t in tools}
          interrupt_on = dict(self.settings.interrupt_tools)
@@ -128,7 +128,11 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..b8c89fb86c23e143c66885562064ef43
 -        middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
 +            interrupt_on[name] = {"allowed_decisions": allowed, "when": arguments.needs_approval}
 +
-+        middleware = [TodoListMiddleware(), SubagentFailureMiddleware(), arguments]
++        def offered(name: str) -> bool:
++            return allowlisted(name, self.settings.tool_allowlist)
++
++        # [MA-P12] 쓸 수 없는 도구를 쓰라고 안내하지 않는다.
++        middleware = [*([TodoListMiddleware()] if offered("write_todos") else []), SubagentFailureMiddleware(), arguments]
 +        if self.settings.tool_allowlist is not None:
 +            # [CDEPilot0002 patch MA-P04] Profile Tool Allowlist는 런타임에서 강제한다(모델 노출 + 실행 모두).
 +            from .micro_policy import ToolAllowlistMiddleware
@@ -139,7 +143,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..b8c89fb86c23e143c66885562064ef43
          trigger = self.settings.summary_trigger_tokens
          if trigger:
              # 이름이 같은 core middleware를 그 자리에서 교체한다(중복 compaction 없음).
-@@ -253,7 +321,7 @@ class HostRuntime:
+@@ -253,7 +325,7 @@ class HostRuntime:
                  model, backend=backend,
                  trigger=("tokens", trigger), keep=("messages", self.settings.summary_keep_messages)))
  
@@ -148,7 +152,15 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..b8c89fb86c23e143c66885562064ef43
          memory_sources = list(self.settings.memory_sources)
          if workspace_id:
              memory_sources += workspace_memory_sources()
-@@ -270,9 +338,7 @@ class HostRuntime:
+@@ -264,15 +336,13 @@ class HostRuntime:
+             middleware=middleware,
+             backend=backend,
+             store=self.store,
+-            memory=memory_sources,
+-            skills=self.settings.skill_sources,
++            memory=memory_sources if offered("read_file") else None,  # [MA-P12]
++            skills=self.settings.skill_sources if offered("read_file") else None,
+             interrupt_on=interrupt_on,
              checkpointer=self.checkpointer,
              name="chai",
          )
@@ -159,7 +171,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..b8c89fb86c23e143c66885562064ef43
          if generation != self._assembly_generation:
              # 조립 도중 설정이 바뀌었다. 이 요청은 조립된 그래프로 끝내되, 옛 도구 목록을
              # 새 Catalog/캐시에 덮어쓰지 않는다(다음 조립이 새 설정으로 다시 만든다).
-@@ -309,7 +375,7 @@ class HostRuntime:
+@@ -309,7 +379,7 @@ class HostRuntime:
          scope_sig = tuple(sorted((name, bool(policy_of(cfg).get("approval"))) for name, cfg in effective.items()))
          # FIX-06: 추론 값이 다르면 실제 모델 파라미터가 다르므로 그래프를 재사용하지 않는다.
          cache_key = (profile.name, max_tokens, workspace_key, workspace_id or "", thread_id or "", scope_sig,

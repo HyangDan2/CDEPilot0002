@@ -14,6 +14,7 @@ from conftest import ROOT, sse_events, start_real
 PROFILE = f"""schema: micro-agent-profile/v1
 id: page-test
 name: Page test
+system_prompt_file: system.md
 modules: {{attachments: false, artifacts: false, sessions: false, mcp: true}}
 tools:
   allow: ["office_*", "counter_*"]
@@ -120,6 +121,7 @@ def be(tmp_path_factory, mock_llm):
     prof = tmp / "page-test"
     prof.mkdir()
     (prof / "profile.yaml").write_text(PROFILE)
+    (prof / "system.md").write_text("Help with the page.")
     b = start_real(tmp / "be", mock_llm, str(prof))
     yield b
     b.proc.terminate()
@@ -193,6 +195,16 @@ def test_page_tools_read_without_and_write_with_approval(be, page, mock_llm):
         assert call(c, t, "office_unmarked", cell="A1")[-1]["status"] == "interrupted"
         ev = sse_events(c, f"/v1/threads/{t}/resume", {"decisions": [{"type": "reject"}]})
         assert not page.calls("unmarked")
+
+
+def test_the_model_is_not_told_about_tools_it_does_not_have(be, page, mock_llm, real_backend):
+    system = lambda: json.dumps(json.loads(mock_llm["log"].read_text(encoding="utf-8").splitlines()[-1])["system"])
+    with be.client() as c:
+        run(c, new_thread(c, page), "hi")
+        assert not [w for w in ("write_todos", "Skills System", "agent_memory", "edit_file") if w in system()]
+    with real_backend.client() as c:                                   # the general profile offers them
+        run(c, new_thread(c), "hi")
+        assert "write_todos" in system() and "Skills System" in system()
 
 
 APPLY = {"name": "office_apply", "description": "apply", "annotations": {"readOnlyHint": False},
