@@ -1,5 +1,5 @@
 diff --git a/agent.py b/agent.py
-index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de357489647 100644
+index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..a4dc0f09409802ee8109b53957598211cc336bec 100644
 --- a/agent.py
 +++ b/agent.py
 @@ -28,8 +28,9 @@ from langgraph.errors import GraphBubbleUp
@@ -64,10 +64,68 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de3
      def invalidate_agents(self) -> None:
          """제품 설정(P4-03)을 저장한 뒤 캐시된 그래프만 버린다.
  
-@@ -246,6 +284,13 @@ class HostRuntime:
+@@ -216,6 +254,31 @@ class HostRuntime:
+         return {"registry": registry, "workspace": workspace, "session": session,
+                 "effective": effective, "view": scoped_view(registry, workspace, session)}
+ 
++    # [CDEPilot0002 patch MA-P09] Extension points: the product keeps one MCP session per conversation.
++    def mcp_epoch(self, thread_id: str | None):
++        """Part of the agent cache key: changes when the conversation's MCP connections change."""
++        return None
++
++    async def load_mcp(self, servers: dict, thread_id: str | None = None) -> tuple[list, dict[str, dict]]:
++        return await load_mcp_tools_status(servers, tool_name_prefix=self.settings.mcp_tool_prefix)
++
++    def gated_mcp_tools(self, effective: dict, mcp_tools: list, status: dict[str, dict]) -> set[str]:
++        """MCP tools that need an approval: named in the profile, on a gated server, or marked by the loader."""
++        names = [t.name for t in mcp_tools]
++        gated = set(gate_names(mcp_tools, self.settings.mcp_interrupt)) | (set(self.settings.interrupt_tools) & set(names))
++        for server in approval_servers(effective):
++            # 서버 정책의 승인 요구는 Scope Override로 끌 수 없다(override 언어에 필드 없음).
++            gated.update(tools_of_server(mcp_tools, server, prefixed=self.settings.mcp_tool_prefix))
++        for info in status.values():
++            gated.update(info.get("gated") or [])
++        return gated
++
++    def mcp_catalog(self, effective: dict, mcp_tools: list, status: dict[str, dict]) -> dict[str, dict]:
++        gated = self.gated_mcp_tools(effective, mcp_tools, status)
++        return {tool: {"server": server, "schema_hash": schema_hash(info.get("schemas", {}).get(tool)),
++                       "approval": tool in gated}
++                for server, info in status.items() for tool in info.get("tools", [])}
++
+     async def _assemble(self, profile: ProviderProfile, workspace_root, cache_key: tuple,
+                         generation: int) -> object:
+         max_tokens = self.settings.max_tokens
+@@ -227,8 +290,7 @@ class HostRuntime:
+         backend = self.backend(workspace_root, workspace_id)
+ 
+         plan = await self.mcp_plan(workspace_id, thread_id)
+-        mcp_tools, status = await load_mcp_tools_status(
+-            plan["effective"], tool_name_prefix=self.settings.mcp_tool_prefix)
++        mcp_tools, status = await self.load_mcp(plan["effective"], thread_id or None)
+         scopes = memory_namespaces(workspace_id)
+         recall_tool = make_recall_tool(index=self.recall, store=self.store,
+                                        get_client=lambda: self.settings.embedding_client,
+@@ -236,16 +298,24 @@ class HostRuntime:
+         tools, conflicts = merge_tools([*TOOLS, recall_tool], mcp_tools)
+         available = {t.name for t in tools}
+         interrupt_on = dict(self.settings.interrupt_tools)
+-        gated = set(gate_names(mcp_tools, self.settings.mcp_interrupt))
+-        for server in approval_servers(plan["effective"]):
+-            # 서버 정책의 승인 요구는 Scope Override로 끌 수 없다(override 언어에 필드 없음).
+-            gated.update(tools_of_server(tools, server, prefixed=self.settings.mcp_tool_prefix))
++        gated = self.gated_mcp_tools(plan["effective"], mcp_tools, status)
+         allowed = list(next(iter(self.settings.interrupt_tools.values()),
+                             {"allowed_decisions": ["approve", "reject"]})["allowed_decisions"])
+         for name in sorted(gated & available):
              interrupt_on[name] = {"allowed_decisions": allowed}
  
-         middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
+-        middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
++        def offered(name: str) -> bool:
++            return allowlisted(name, self.settings.tool_allowlist)
++
++        # [MA-P12] 쓸 수 없는 도구를 쓰라고 안내하지 않는다.
++        middleware = [*([TodoListMiddleware()] if offered("write_todos") else []), SubagentFailureMiddleware()]
 +        if self.settings.tool_allowlist is not None:
 +            # [CDEPilot0002 patch MA-P04] Profile Tool Allowlist는 런타임에서 강제한다(모델 노출 + 실행 모두).
 +            from .micro_policy import ToolAllowlistMiddleware
@@ -78,7 +136,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de3
          trigger = self.settings.summary_trigger_tokens
          if trigger:
              # 이름이 같은 core middleware를 그 자리에서 교체한다(중복 compaction 없음).
-@@ -253,7 +298,7 @@ class HostRuntime:
+@@ -253,7 +323,7 @@ class HostRuntime:
                  model, backend=backend,
                  trigger=("tokens", trigger), keep=("messages", self.settings.summary_keep_messages)))
  
@@ -87,8 +145,36 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..82c8005871813a7c6ae0e14c07203de3
          memory_sources = list(self.settings.memory_sources)
          if workspace_id:
              memory_sources += workspace_memory_sources()
+@@ -264,15 +334,13 @@ class HostRuntime:
+             middleware=middleware,
+             backend=backend,
+             store=self.store,
+-            memory=memory_sources,
+-            skills=self.settings.skill_sources,
++            memory=memory_sources if offered("read_file") else None,  # [MA-P12]
++            skills=self.settings.skill_sources if offered("read_file") else None,
+             interrupt_on=interrupt_on,
+             checkpointer=self.checkpointer,
+             name="chai",
+         )
+-        catalog = {tool: {"server": server, "schema_hash": schema_hash(info.get("schemas", {}).get(tool)),
+-                          "approval": bool(policy_of(plan["effective"].get(server, {})).get("approval"))}
+-                   for server, info in status.items() for tool in info.get("tools", [])}
++        catalog = self.mcp_catalog(plan["effective"], mcp_tools, status)
+         if generation != self._assembly_generation:
+             # 조립 도중 설정이 바뀌었다. 이 요청은 조립된 그래프로 끝내되, 옛 도구 목록을
+             # 새 Catalog/캐시에 덮어쓰지 않는다(다음 조립이 새 설정으로 다시 만든다).
+@@ -309,7 +377,7 @@ class HostRuntime:
+         scope_sig = tuple(sorted((name, bool(policy_of(cfg).get("approval"))) for name, cfg in effective.items()))
+         # FIX-06: 추론 값이 다르면 실제 모델 파라미터가 다르므로 그래프를 재사용하지 않는다.
+         cache_key = (profile.name, max_tokens, workspace_key, workspace_id or "", thread_id or "", scope_sig,
+-                     reasoning or "default")
++                     reasoning or "default", self.mcp_epoch(thread_id))
+         cached = self._agents.get(cache_key)
+         if cached is not None:
+             return cached
 diff --git a/app.py b/app.py
-index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09bb31047e7 100644
+index 9f2e1f5520c35b164212b31c240bcf249defdf94..07f46c0eb5f35a4548a648695db409bf97f88c51 100644
 --- a/app.py
 +++ b/app.py
 @@ -37,6 +37,7 @@ from __future__ import annotations
@@ -99,7 +185,26 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
  import hmac
  import json
  import logging
-@@ -220,9 +221,22 @@ async def lifespan(app: FastAPI):
+@@ -65,8 +66,7 @@ from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, REPO_ROOT, SKILLS_NAMESPACE
+                      provider_names, store_key_for_route, workspace_memory_namespace, workspace_memory_sources)
+ from .embeddings import EmbeddingError
+ from .events import _interrupt_payload, format_sse, history_of, stream_run
+-from .mcp import load_mcp_tools_status
+-from .mcp_scope import McpScopeError, policy_of, schema_hash
++from .mcp_scope import McpScopeError, schema_hash
+ from .workspaces import WorkspaceError
+ 
+ log = logging.getLogger("chai.host.app")
+@@ -107,7 +107,7 @@ class RunRequest(BaseModel):
+     workspace_id: str | None = None
+     attachments: list[Attachment] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
+     # 세션 단위 추론 제어. None이면 세션에 저장된 값을 쓰고, 없으면 provider 기본값이다.
+-    reasoning: str | None = Field(default=None, pattern="^(default|low|medium|high)$")
++    reasoning: str | None = Field(default=None, pattern="^(default|off|low|medium|high)$")
+     # Deep Agents SkillsMiddleware의 pinned_skills: 이름으로 SKILL.md 본문 확정 주입 (R04 네이티브 경로)
+     pinned_skills: list[str] = Field(default_factory=list, max_length=8)
+ 
+@@ -220,9 +220,22 @@ async def lifespan(app: FastAPI):
      start_parent_watchdog(os.environ.get("CHAI_PRODUCT", ""))
      log.info("host started: active=%s providers=%s gated=%s", runtime.settings.provider,
               ",".join(sorted(runtime.settings.providers)), sorted(runtime.settings.interrupt_tools))
@@ -122,7 +227,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
          for handle in list(app.state.runs.values()):
              handle.cancel()
          await runtime.shutdown()
-@@ -626,7 +640,14 @@ def create_app() -> FastAPI:
+@@ -626,7 +639,14 @@ def create_app() -> FastAPI:
                  "tools": sorted(catalog) if thread_id else app.state.runtime.mcp_tool_names,
                  "catalog": catalog, "status": app.state.runtime.mcp_status,
                  "conflicts": app.state.runtime.mcp_conflicts,
@@ -138,7 +243,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
  
      mutation_lock = asyncio.Lock()
  
-@@ -730,13 +751,26 @@ def create_app() -> FastAPI:
+@@ -730,13 +750,26 @@ def create_app() -> FastAPI:
                  "applied": "next-run"}
  
      @app.post("/v1/mcp/refresh")
@@ -169,7 +274,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
  
      @app.get("/v1/sessions")
      async def list_sessions(limit: int = 50, workspace_id: str | None = None, include_unbound: bool = False,
-@@ -962,7 +996,8 @@ def create_app() -> FastAPI:
+@@ -962,7 +995,8 @@ def create_app() -> FastAPI:
          async def pump():
              try:
                  async for event in stream_run(graph, inputs=inputs, profile=profile, thread_id=thread_id,
@@ -179,8 +284,24 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..98755198a8c9cc0265c8d21b93b0c09b
                      await handle.queue.put(event)
                      if event["type"] == "run.end" and label == "run":
                          await app.state.runtime.sessions.increment(thread_id)
+@@ -1053,12 +1087,9 @@ def create_app() -> FastAPI:
+                 if looks_mcp:
+                     candidates.append(tool)
+             if candidates:
+-                live_tools, live_status = await load_mcp_tools_status(
+-                    plan["effective"], tool_name_prefix=settings.mcp_tool_prefix)
+-                current = {name: {"server": server,
+-                                   "schema_hash": schema_hash(info.get("schemas", {}).get(name)),
+-                                   "approval": bool(policy_of(plan["effective"].get(server, {})).get("approval"))}
+-                            for server, info in live_status.items() for name in info.get("tools", [])}
++                # [MA-P09] same session as the run, and the same approval rule that raised the card
++                live_tools, live_status = await app.state.runtime.load_mcp(plan["effective"], thread_id)
++                current = app.state.runtime.mcp_catalog(plan["effective"], live_tools, live_status)
+                 stale = []
+                 for tool in candidates:
+                     name = tool.get("name") or ""
 diff --git a/config.py b/config.py
-index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfab8758cee 100644
+index 003c556086048a4722b1b47e29addda180725f7a..843ffb664dd09244b91df8999b2772e6f30cbd69 100644
 --- a/config.py
 +++ b/config.py
 @@ -234,6 +234,10 @@ class Settings:
@@ -194,7 +315,37 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
  
      def get(self, name: str | None) -> ProviderProfile:
          """요청 provider를 그대로 해석한다. 미준비라고 다른 provider로 조용히 바뀌지 않는다 (자동 fallback 금지)."""
-@@ -419,6 +423,7 @@ def load_settings() -> Settings:
+@@ -273,7 +277,7 @@ def _context_tokens(name: str) -> int | None:
+     return None
+ 
+ 
+-REASONING_MODES = ("default", "low", "medium", "high")
++REASONING_MODES = ("default", "off", "low", "medium", "high")
+ REASONING_DELIVERIES = ("effort", "thinking")
+ 
+ 
+@@ -299,7 +303,7 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
+     if kind != "openai":
+         return {**base, "reason": ("이 모델/Provider는 세션 추론 제어를 지원하지 않습니다 "
+                                    f"({name}/{kind}, model={model or '-'}).")}
+-    if not model or not models or model not in models:
++    if not model or not models or (model not in models and "*" not in models):
+         return {**base, "reason": ("현재 모델의 추론 제어 지원 계약이 선언되지 않았습니다 "
+                                    f"({name}, model={model or '-'}). 공식 문서에서 지원을 확인한 뒤 "
+                                    f"{upper}_REASONING_MODELS에 모델 id를, "
+@@ -320,7 +324,10 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
+         if len(ordered) == 1:
+             return {**base, "reason": (f"{upper}_REASONING_MODES에 default 외 지원 수준이 없습니다 "
+                                        f"({name}, model={model}).")}
+-    return {"supported": True, "options": ordered, "default": "default",
++    raw_default = (os.environ.get(f"{upper}_REASONING_DEFAULT")
++                   or os.environ.get("CHAI_REASONING_DEFAULT", "")).strip().lower()
++    default_mode = raw_default if raw_default in ordered else "default"
++    return {"supported": True, "options": ordered, "default": default_mode,
+             "delivery": delivery, "model": model, "reason": None}
+ 
+ 
+@@ -419,6 +426,7 @@ def load_settings() -> Settings:
  
      summary_trigger_raw = os.environ.get("CHAI_SUMMARY_TRIGGER_TOKENS", "").strip()
      official_only = os.environ.get("CHAI_OFFICIAL_ONLY", "").strip() in ("1", "true", "yes")
@@ -202,7 +353,7 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
  
      return Settings(
          provider=active,
-@@ -449,9 +454,31 @@ def load_settings() -> Settings:
+@@ -449,9 +457,31 @@ def load_settings() -> Settings:
          settings_file={"path": saved["path"], "exists": saved["exists"], "version": saved["version"],
                         "updated_at": saved.get("updated_at"), "error": saved.get("error"),
                         "applied_keys": sorted(applied), "stored_keys": sorted(saved["env"])},
@@ -235,7 +386,7 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
      """예외/응답 문자열에 키가 섞이지 않도록 치환한다."""
      out = text
 diff --git a/mcp.py b/mcp.py
-index 35af59f46ae3086c74c2163157323e4d41ac7c81..d6c0090a449d02fdb425e25241d3b66758c3ca8c 100644
+index 35af59f46ae3086c74c2163157323e4d41ac7c81..98266af035c2776a6fc4a0f020ee8163553fbaa2 100644
 --- a/mcp.py
 +++ b/mcp.py
 @@ -13,6 +13,7 @@ from __future__ import annotations
@@ -246,7 +397,16 @@ index 35af59f46ae3086c74c2163157323e4d41ac7c81..d6c0090a449d02fdb425e25241d3b667
  from typing import Any
  
  log = logging.getLogger("chai.host.mcp")
-@@ -136,3 +137,197 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
+@@ -43,7 +44,7 @@ def parse_servers(raw: str) -> dict[str, Any]:
+         elif cfg["transport"] in ("streamable_http", "sse"):
+             if not str(cfg.get("url") or "").startswith(("http://", "https://")):
+                 raise ValueError(f"CHAI_MCP_SERVERS.{name}: 원격 transport는 http(s) url 필수")
+-        else:
++        elif cfg["transport"] != "page":  # [MA-P09] page: a server inside an open web page, no address here
+             raise ValueError(f"CHAI_MCP_SERVERS.{name}: 지원하지 않는 transport {cfg['transport']}")
+         policy = cfg.get("policy")
+         if policy is not None and not isinstance(policy, dict):
+@@ -136,3 +137,199 @@ def tools_of_server(tools: list, server: str, *, prefixed: bool) -> list[str]:
          return [t.name for t in tools]
      prefix = f"{server}_"
      return [t.name for t in tools if t.name.startswith(prefix)]
@@ -263,6 +423,8 @@ index 35af59f46ae3086c74c2163157323e4d41ac7c81..d6c0090a449d02fdb425e25241d3b667
 +    started = time.monotonic()
 +    base = {"connected": False, "error": None, "server_info": None, "protocol_version": None,
 +            "list_changed": None, "tools": [], "schemas": {}, "output_schemas": {}, "descriptions": {}}
++    if cfg.get("transport") == "page":  # [MA-P09] connects from the browser side, per conversation
++        return {**base, "error": "화면이 열리면 연결됩니다", "duration_ms": 0, "diagnosis": None}
 +    try:
 +        from langchain_mcp_adapters.client import MultiServerMCPClient
 +    except ImportError:
@@ -517,6 +679,105 @@ index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821
 +        if not allowlisted(str(request.tool_call.get("name") or ""), self.patterns):
 +            return self._denied(request)
 +        return await handler(request)
+diff --git a/model.py b/model.py
+index 882e88707abcfe48bdebce3d3a68308bdafa51a5..75d7ca070817095d59aa41edc15fa4768296aef2 100644
+--- a/model.py
++++ b/model.py
+@@ -7,6 +7,9 @@ kind=ollama  -> Ollama native /api (langchain-ollama)
+ 
+ from __future__ import annotations
+ 
++import os
++from urllib.parse import urlsplit
++
+ from .config import ProviderProfile
+ 
+ 
+@@ -38,6 +41,8 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
+         capability = profile.reasoning or {}
+         delivery = capability.get("delivery")
+         if delivery == "effort":
++            if reasoning not in ("off", "low", "medium", "high"):
++                raise ValueError(f"{profile.name}: 지원되지 않는 추론 값입니다: {reasoning}")
+             extra["reasoning_effort"] = reasoning
+         elif delivery == "thinking":
+             if reasoning != "high":
+@@ -46,7 +51,74 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
+         else:
+             raise ValueError(f"{profile.name}: 추론 제어가 지원되지 않습니다")
+ 
+-    return ChatOpenAI(
++    class CompatibleChatOpenAI(ChatOpenAI):
++        """Strict OpenAI-compatible servers (DTA, AI Gateway) refuse shapes only OpenAI itself needs:
++        max_completion_tokens, developer role, non-string/list content on assistant/tool/system messages,
++        empty list user content, or empty assistant content without tool_calls."""
++
++        @staticmethod
++        def _flatten_parts(parts: list) -> str:
++            texts: list[str] = []
++            for p in parts:
++                if isinstance(p, str):
++                    texts.append(p)
++                elif isinstance(p, dict) and isinstance(p.get("text"), str):
++                    texts.append(p["text"])
++            return "\n\n".join(texts)
++
++        def _get_request_payload(self, input_, *, stop=None, **kwargs):
++            payload = super()._get_request_payload(input_, stop=stop, **kwargs)
++            if "max_completion_tokens" in payload:
++                payload["max_tokens"] = payload.pop("max_completion_tokens")
++            for message in payload.get("messages", []):
++                if message.get("role") == "developer":
++                    message["role"] = "system"
++                role = message.get("role")
++                parts = message.get("content")
++                if role == "user":
++                    if isinstance(parts, list):
++                        if not parts or all(isinstance(p, dict) and p.get("type") == "text" for p in parts):
++                            message["content"] = self._flatten_parts(parts)
++                        else:
++                            kept = [
++                                p for p in parts
++                                if isinstance(p, dict) and (
++                                    (p.get("type") == "text" and isinstance(p.get("text"), str))
++                                    or (p.get("type") == "image_url" and isinstance(p.get("image_url"), dict))
++                                )
++                            ]
++                            message["content"] = kept if kept else ""
++                    elif not isinstance(parts, str):
++                        message["content"] = "" if parts is None else str(parts)
++                elif role in ("system", "tool"):
++                    if isinstance(parts, list):
++                        message["content"] = self._flatten_parts(parts)
++                    elif not isinstance(parts, str):
++                        message["content"] = "" if parts is None else str(parts)
++                elif role == "assistant":
++                    if isinstance(parts, list):
++                        message["content"] = self._flatten_parts(parts)
++                    elif parts is not None and not isinstance(parts, str):
++                        message["content"] = str(parts)
++                    tcs = message.get("tool_calls")
++                    if isinstance(tcs, list) and len(tcs) == 0:
++                        message.pop("tool_calls", None)
++                        tcs = None
++                    if not tcs and not isinstance(message.get("content"), str):
++                        message["content"] = ""
++            return payload
++
++    uds_path = os.environ.get(f"{profile.name.upper()}_SOCKET") or os.environ.get("AI_GATEWAY_SOCKET")
++    if uds_path:
++        import httpx
++        extra["http_client"] = httpx.Client(transport=httpx.HTTPTransport(uds=uds_path), timeout=timeout)
++        extra["http_async_client"] = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=uds_path), timeout=timeout)
++
++    if "stream_chunk_timeout" in getattr(ChatOpenAI, "model_fields", {}):
++        extra.setdefault("stream_chunk_timeout", timeout)
++
++    client = ChatOpenAI if urlsplit(profile.base_url).hostname == "api.openai.com" else CompatibleChatOpenAI
++    return client(
+         base_url=profile.base_url,
+         # OpenAI 호환 서버는 키 헤더가 필요하다. 로컬 무인증 엔드포인트에서는 아무 값이나 보내도 통과한다.
+         api_key=profile.api_key or "unused",
 diff --git a/user_settings.py b/user_settings.py
 index d8d31fd90de763d963f5ddc2ec4d54e16ac7daa2..e3a15d90149accaa8122a457aff609a41deac166 100644
 --- a/user_settings.py

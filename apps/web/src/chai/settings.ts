@@ -9,6 +9,7 @@
  */
 
 import { authHeaders, promptForToken } from "./auth";
+import { apiUrl } from "../micro/basePath";
 
 export type ProviderView = {
   name: string;
@@ -47,8 +48,9 @@ export type SaveResult = {
 };
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  let res = await fetch(path, authHeaders(init));
-  if (res.status === 401 && promptForToken()) res = await fetch(path, authHeaders(init));
+  const url = apiUrl(path);
+  let res = await fetch(url, authHeaders(init));
+  if (res.status === 401 && promptForToken()) res = await fetch(url, authHeaders(init));
   if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
   return (await res.json()) as T;
 }

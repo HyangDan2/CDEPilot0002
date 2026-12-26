@@ -72,6 +72,9 @@ const EN: Record<string, string> = {
   "작업 계획": "Plan",
   "복사": "Copy",
   "{tool} 실행을 승인할까요?": "Run {tool}?",
+  "빈 값이 포함되어 있습니다 ({n}건)": "Contains empty value(s) ({n})",
+  " 외 {n}건": " +{n} more",
+  "계속 승인하거나 거절할 수 있습니다.": "You can still approve or reject.",
   "승인": "Approve",
   "거절": "Reject",
   "수정 후 승인": "Edit and approve",
@@ -127,6 +130,12 @@ const EN: Record<string, string> = {
   "프로바이더": "Provider",
   "API 키": "API key",
   "모델 이름": "Model name",
+  "추론": "Reasoning",
+  "기본": "Default",
+  "끔": "Off",
+  "낮음": "Low",
+  "보통": "Medium",
+  "높음": "High",
 };
 
 const TABLES: Record<Locale, Record<string, string> | null> = { "ko-KR": null, "en-US": EN };

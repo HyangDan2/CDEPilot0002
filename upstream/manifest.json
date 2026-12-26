@@ -46,7 +46,8 @@
           "patches": [
             "MA-P04",
             "MA-P05",
-            "MA-P06"
+            "MA-P06",
+            "MA-P12"
           ]
         },
         "app.py": {
@@ -95,8 +96,10 @@
         "model.py": {
           "upstream_path": "apps/host/chai_host/model.py",
           "upstream_blob_sha": "882e88707abcfe48bdebce3d3a68308bdafa51a5",
-          "status": "unmodified",
-          "patches": []
+          "status": "patched",
+          "patches": [
+            "MA-P10"
+          ]
         },
         "recall.py": {
           "upstream_path": "apps/host/chai_host/recall.py",
@@ -177,7 +180,10 @@
         "client.ts": {
           "upstream_path": "apps/web/src/chai/client.ts",
           "upstream_blob_sha": "ad23c03bfae2f0a5772d4bb91dafa08c2ce1202a",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P05"
+          ]
         },
         "desktop.ts": {
           "upstream_path": "apps/web/src/chai/desktop.ts",
@@ -192,12 +198,18 @@
         "settings.ts": {
           "upstream_path": "apps/web/src/chai/settings.ts",
           "upstream_blob_sha": "53c4edd02728e81a9f5f167335a67ff6307328c5",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P05"
+          ]
         },
         "sse.ts": {
           "upstream_path": "apps/web/src/chai/sse.ts",
           "upstream_blob_sha": "3cf440c7b0fef4c559c445c71764db12826e057a",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P05"
+          ]
         }
       },
       "local_additions": []
@@ -237,7 +249,10 @@
         "vite.config.ts": {
           "upstream_path": "apps/web/vite.config.ts",
           "upstream_blob_sha": "6986350213ec3a717f55a4cedb8d00cf6a2f481a",
-          "status": "unmodified"
+          "status": "patched",
+          "patches": [
+            "MW-P06"
+          ]
         }
       }
     },
@@ -707,6 +722,24 @@
       "purpose": "rc.5 (WO-MA-R10-MCP-P0-DIAG-01 P1): when a stdio MCP probe fails, the same command is started once on its own (SDK default environment, same args/cwd, stdin open, stopped after 6 s) and its exit code, Fatal code, stderr tail, launch error and Node version are returned as probe.diagnosis and summarised in the error, so Settings > MCP shows the cause instead of a bare 'Connection closed'"
     },
     {
+      "id": "MA-P09",
+      "module": "common-engine/chai_host",
+      "file": "agent.py, app.py, mcp.py",
+      "purpose": "extension points so the product can keep one MCP session per conversation and accept MCP servers inside a page (transport page): load_mcp, mcp_epoch, gated_mcp_tools, mcp_catalog; resume now applies the same approval rule that raised the card (per-tool approvals were refused with 409)"
+    },
+    {
+      "id": "MA-P10",
+      "module": "common-engine/chai_host",
+      "file": "model.py",
+      "purpose": "strict OpenAI-compatible servers: send max_tokens instead of max_completion_tokens and text-only content as a string; DTA refused both with 422"
+    },
+    {
+      "id": "MA-P12",
+      "module": "common-engine/chai_host",
+      "file": "agent.py",
+      "purpose": "do not describe planning, skills or memory to the model when the profile does not offer their tools; a real model called the missing write_todos and lost steps"
+    },
+    {
       "id": "MW-P01",
       "module": "web-adapter/chai",
       "file": "branding.ts",
@@ -729,6 +762,18 @@
       "module": "web-package",
       "file": "package-lock.json",
       "purpose": "one tarball URL moved from a regional npm mirror to registry.npmjs.org (same integrity hash)"
+    },
+    {
+      "id": "MW-P05",
+      "module": "web-adapter/chai",
+      "file": "client.ts, settings.ts, sse.ts",
+      "purpose": "resolve root-relative API and health URLs through src/micro/basePath.ts so subpath deployments (e.g. /admin/micro-agent/) work without changing default / behavior"
+    },
+    {
+      "id": "MW-P06",
+      "module": "web-package",
+      "file": "vite.config.ts",
+      "purpose": "configure Vite base from VITE_BASE_PATH (default /) for reverse-proxy subpath builds"
     },
     {
       "id": "MD-P01",

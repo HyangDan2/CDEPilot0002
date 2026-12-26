@@ -11,7 +11,7 @@ import {
   type ToolCallMessagePartProps,
 } from "@assistant-ui/react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
-import { ChevronRight, Copy, Paperclip, Square, ArrowUp, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Copy, Paperclip, Square, ArrowUp, X } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import remarkGfm from "remark-gfm";
 
@@ -105,6 +105,36 @@ const UserMessage = () => (
   </MessagePrimitive.Root>
 );
 
+/** A list of steps inside the arguments (e.g. `changes`), one line per step, so the user sees all of them. */
+function stepLines(args: unknown): string[] {
+  const list = Object.values((args ?? {}) as Record<string, unknown>).find(
+    (v): v is Record<string, unknown>[] => Array.isArray(v) && v.length > 0 && v.every((x) => x && typeof x === "object"),
+  );
+  const flat = (v: unknown): string =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.entries(v).map(([k, x]) => `${k}: ${flat(x)}`).join(", ")
+      : typeof v === "string" ? v : JSON.stringify(v);
+  return (list ?? []).map((step) => Object.values(step).map(flat).join(" · "));
+}
+
+/** Collect field paths whose value is explicitly empty/blank (null, undefined, or whitespace-only string). */
+function emptyValuePaths(value: unknown, path = "", out: string[] = []): string[] {
+  if (value === null || value === undefined || (typeof value === "string" && value.trim() === "")) {
+    if (path) out.push(path);
+    return out;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, idx) => emptyValuePaths(item, `${path}[${idx + 1}]`, out));
+    return out;
+  }
+  if (typeof value === "object") {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      emptyValuePaths(v, path ? `${path}.${k}` : k, out);
+    }
+  }
+  return out;
+}
+
 /** Live approvals for the running turn (approvalStore is fed by the adapter on tool.approval.required). */
 export function ApprovalBar() {
   const items = useSyncExternalStore(approvalStore.subscribe, approvalStore.list, approvalStore.list);
@@ -113,12 +143,35 @@ export function ApprovalBar() {
     <div className="approvals" data-testid="approval-bar">
       {items.map((item) => {
         const tool = item.tools[0];
+        const steps = stepLines(tool?.args);
+        const empties = emptyValuePaths(tool?.args);
         return (
           <div className="approval" key={item.key}>
             <span className="approval__text">
               {t("{tool} 실행을 승인할까요?", { tool: tool?.name ?? t("도구") })}
-              <span className="approval__args">{argHint(tool?.args)}</span>
+              {steps.length === 0 ? <span className="approval__args">{argHint(tool?.args)}</span> : null}
             </span>
+            {steps.length > 0 ? (
+              <ol className="approval__steps" data-testid="approval-steps" tabIndex={0}>
+                {steps.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+              </ol>
+            ) : null}
+            {empties.length > 0 ? (
+              <div className="approval__warning" role="note" data-testid="approval-empty-warning">
+                <AlertTriangle size={14} aria-hidden className="approval__warning-icon" />
+                <span>
+                  {t("빈 값이 포함되어 있습니다 ({n}건)", { n: empties.length })}{": "}
+                  <code className="approval__warning-paths">
+                    {empties.slice(0, 5).join(", ")}
+                    {empties.length > 5 ? t(" 외 {n}건", { n: empties.length - 5 }) : ""}
+                  </code>
+                  {" — "}
+                  {t("계속 승인하거나 거절할 수 있습니다.")}
+                </span>
+              </div>
+            ) : null}
             <span className="approval__actions">
               {item.allowedDecisions.map((d) => (
                 <button
@@ -178,6 +231,14 @@ export function RunLine({ obs }: { obs: RunObservation | null }) {
   );
 }
 
+const REASONING_LABELS: Record<string, string> = {
+  default: "기본",
+  off: "끔",
+  low: "낮음",
+  medium: "보통",
+  high: "높음",
+};
+
 export function Chat(props: {
   title: string;
   welcome: string;
@@ -186,6 +247,9 @@ export function Chat(props: {
   attachments: ChaiAttachment[];
   onAttach: (files: FileList | null) => void;
   onRemoveAttachment: (name: string) => void;
+  reasoning: string;
+  reasoningOptions: string[];
+  onReasoningChange: (value: string) => void;
   observation: RunObservation | null;
   artifacts: ReactNode;
 }) {
@@ -255,6 +319,26 @@ export function Chat(props: {
               </ComposerPrimitive.Send>
             </ThreadPrimitive.If>
           </div>
+          {props.reasoningOptions.length > 1 ? (
+            <div className="composer__foot">
+              <label className="composer__reasoning">
+                <span className="composer__reasoning-label">{t("추론")}</span>
+                <select
+                  className="composer__select"
+                  aria-label={t("추론")}
+                  data-testid="reasoning-select"
+                  value={props.reasoning}
+                  onChange={(e) => props.onReasoningChange(e.target.value)}
+                >
+                  {props.reasoningOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {REASONING_LABELS[opt] ? t(REASONING_LABELS[opt]) : opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
         </ComposerPrimitive.Root>
       </div>
     </ThreadPrimitive.Root>

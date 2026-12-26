@@ -66,8 +66,7 @@ from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, REPO_ROOT, SKILLS_NAMESPACE
                      provider_names, store_key_for_route, workspace_memory_namespace, workspace_memory_sources)
 from .embeddings import EmbeddingError
 from .events import _interrupt_payload, format_sse, history_of, stream_run
-from .mcp import load_mcp_tools_status
-from .mcp_scope import McpScopeError, policy_of, schema_hash
+from .mcp_scope import McpScopeError, schema_hash
 from .workspaces import WorkspaceError
 
 log = logging.getLogger("chai.host.app")
@@ -108,7 +107,7 @@ class RunRequest(BaseModel):
     workspace_id: str | None = None
     attachments: list[Attachment] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
     # 세션 단위 추론 제어. None이면 세션에 저장된 값을 쓰고, 없으면 provider 기본값이다.
-    reasoning: str | None = Field(default=None, pattern="^(default|low|medium|high)$")
+    reasoning: str | None = Field(default=None, pattern="^(default|off|low|medium|high)$")
     # Deep Agents SkillsMiddleware의 pinned_skills: 이름으로 SKILL.md 본문 확정 주입 (R04 네이티브 경로)
     pinned_skills: list[str] = Field(default_factory=list, max_length=8)
 
@@ -1088,12 +1087,9 @@ def create_app() -> FastAPI:
                 if looks_mcp:
                     candidates.append(tool)
             if candidates:
-                live_tools, live_status = await load_mcp_tools_status(
-                    plan["effective"], tool_name_prefix=settings.mcp_tool_prefix)
-                current = {name: {"server": server,
-                                   "schema_hash": schema_hash(info.get("schemas", {}).get(name)),
-                                   "approval": bool(policy_of(plan["effective"].get(server, {})).get("approval"))}
-                            for server, info in live_status.items() for name in info.get("tools", [])}
+                # [MA-P09] same session as the run, and the same approval rule that raised the card
+                live_tools, live_status = await app.state.runtime.load_mcp(plan["effective"], thread_id)
+                current = app.state.runtime.mcp_catalog(plan["effective"], live_tools, live_status)
                 stale = []
                 for tool in candidates:
                     name = tool.get("name") or ""

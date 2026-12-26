@@ -23,7 +23,7 @@ import {
 } from "./chai/client";
 import { DECISION_LABELS } from "./chai/approvals";
 import { getHealth, type Health } from "./chai/sse";
-import { downloadUrl, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
+import { bindPage, downloadUrl, embeddingPage, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";
 import { checkReadiness, type Readiness } from "./micro/readiness";
@@ -64,6 +64,10 @@ function SessionView(props: {
   profile: ActiveProfile | null;
   attachments: ChaiAttachment[];
   getAttachments: () => ChaiAttachment[];
+  getReasoning: () => string;
+  reasoning: string;
+  reasoningOptions: string[];
+  onReasoningChange: (value: string) => void;
   onAttach: (files: FileList | null) => void;
   onRemoveAttachment: (name: string) => void;
   onRunStarted: () => void;
@@ -78,6 +82,7 @@ function SessionView(props: {
         getProvider: () => undefined, // server default (settings); keeps one source of truth
         getWorkspaceId: () => null,
         getAttachments: props.getAttachments,
+        getReasoning: props.getReasoning,
         onRunStarted: props.onRunStarted,
         onObservation: props.onObservation,
       }),
@@ -98,6 +103,9 @@ function SessionView(props: {
         attachments={props.attachments}
         onAttach={props.onAttach}
         onRemoveAttachment={props.onRemoveAttachment}
+        reasoning={props.reasoning}
+        reasoningOptions={props.reasoningOptions}
+        onReasoningChange={props.onReasoningChange}
         observation={props.observation}
         artifacts={
           artifacts.length ? (
@@ -140,6 +148,10 @@ export default function App() {
   const [attachments, setAttachments] = useState<ChaiAttachment[]>([]);
   const attachRef = useRef<ChaiAttachment[]>([]);
   attachRef.current = attachments;
+  const [reasoning, setReasoning] = useState<string>("default");
+  const reasoningRef = useRef<string>("default");
+  reasoningRef.current = reasoning;
+  const getReasoning = useCallback(() => reasoningRef.current, []);
   const [obs, setObs] = useState<RunObservation | null>(null);
   const [notice, setNotice] = useState("");
   const [readiness, setReadiness] = useState<Readiness | null>(null);
@@ -196,6 +208,8 @@ export default function App() {
       setAttachments([]);
       storeThread(mods.sessions === false ? null : id);
       setThreadId(id);
+      const page = embeddingPage();
+      if (page) await bindPage(page, id).catch((e: Error) => setBootError(e.message));
       if (!restore) {
         setInitial(null);
         setPending([]);
@@ -232,6 +246,16 @@ export default function App() {
     setDrawer(false);
     void openThread(newId(), false);
   };
+
+  // The embedding page came back under a new id (the backend restarted): its old conversation is gone.
+  useEffect(() => {
+    const rebind = () => {
+      setBootError("");
+      void openThread(newId(), false);
+    };
+    window.addEventListener("hashchange", rebind);
+    return () => window.removeEventListener("hashchange", rebind);
+  }, [openThread]);
 
   // When a run settles, pick up artifacts and session titles.
   const onObservation = useCallback(
@@ -273,7 +297,17 @@ export default function App() {
   };
 
   const active = health?.providers.find((p) => p.name === health.active_provider);
+  const reasoningCap = active?.reasoning;
+  const reasoningOptions = reasoningCap?.supported && reasoningCap.options.length > 1 ? reasoningCap.options : [];
   const title = profile?.ui?.title ?? profile?.name ?? "Micro Agent";
+
+  useEffect(() => {
+    if (!reasoningCap?.supported || reasoningCap.options.length <= 1) {
+      setReasoning("default");
+    } else if (!reasoningCap.options.includes(reasoningRef.current)) {
+      setReasoning(reasoningCap.default || "default");
+    }
+  }, [reasoningCap]);
 
   return (
     <div className="app">
@@ -362,6 +396,10 @@ export default function App() {
             profile={profile}
             attachments={attachments}
             getAttachments={() => attachRef.current}
+            getReasoning={getReasoning}
+            reasoning={reasoning}
+            reasoningOptions={reasoningOptions}
+            onReasoningChange={setReasoning}
             onAttach={(f) => void onAttach(f)}
             onRemoveAttachment={(n) => setAttachments((a) => a.filter((x) => x.name !== n))}
             onRunStarted={() => setAttachments([])}

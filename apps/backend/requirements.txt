@@ -13,6 +13,8 @@ uvicorn==0.56.0
 python-dotenv==1.2.4
 langchain-mcp-adapters==0.3.2
 mcp==1.30.0
+# WebSocket support of uvicorn, used by MCP servers inside a page (transport: page)
+websockets==17.4
 # Micro Agent adapters (profile manager, contract validation)
 PyYAML==6.0.4
 jsonschema==4.26.0

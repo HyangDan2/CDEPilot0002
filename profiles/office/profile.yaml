@@ -1,0 +1,44 @@
+# Office Agent: works on the document open in an HD2Lab Office page (PKPilot0026) and only while that page is open.
+# The page is the MCP server and owns the tools. Provider and model come from Settings or the environment.
+schema: micro-agent-profile/v1
+id: office
+name: Office Agent
+description: Reads and edits the document open on the Office screen. Every change needs an approval.
+system_prompt_file: system.md
+modules:
+  attachments: false       # reference files are attached to the Office window, not to the chat
+  artifacts: false
+  sessions: false          # every open starts a new conversation; nothing is saved
+  mcp: true
+  workspace: false
+  memory: false
+  subagents: false
+  skills: false
+tools:
+  allow: ["office_*"]
+mcp:
+  servers:
+    office:
+      transport: page
+limits:
+  max_steps: 40
+  max_tokens: 16384        # supports complex multi-table/multi-doc edits under 128K/32K gateway route
+  request_timeout_s: 180
+reasoning:
+  delivery: effort
+  modes: [default, "off", low, medium, high]
+  default: default
+security:
+  shell: false
+  filesystem: none
+  allow_settings_edit: false
+ui:
+  title: Office Agent
+  logo: logo.svg
+  locale: ko-KR
+  density: compact
+  theme: system
+  welcome: 화면의 문서로 무엇을 할까요?
+  suggestions:
+    - 이 문서를 세 줄로 요약해 줘
+    - 참고 파일의 내용으로 이 양식을 채워 줘

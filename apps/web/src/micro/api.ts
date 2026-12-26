@@ -3,10 +3,12 @@
  * Everything else goes through the vendored CHAI web adapter in ../chai.
  */
 import { authHeaders, promptForToken } from "../chai/auth";
+import { apiUrl } from "./basePath";
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  let res = await fetch(path, authHeaders(init));
-  if (res.status === 401 && promptForToken()) res = await fetch(path, authHeaders(init));
+  const url = apiUrl(path);
+  let res = await fetch(url, authHeaders(init));
+  if (res.status === 401 && promptForToken()) res = await fetch(url, authHeaders(init));
   return res;
 }
 
@@ -24,6 +26,16 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return JSON.parse(text) as T;
 }
+
+/** The page this chat window is embedded in (`#page=<id>`), if any. It serves the tools of the conversation. */
+export const embeddingPage = (): string | null => new URLSearchParams(location.hash.slice(1)).get("page");
+
+export const bindPage = (pageId: string, threadId: string) =>
+  json<{ connected: boolean }>("/v1/page/bind", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ page_id: pageId, thread_id: threadId }),
+  });
 
 export type Modules = Record<string, boolean>;
 

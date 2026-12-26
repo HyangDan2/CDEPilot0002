@@ -44,7 +44,7 @@ def parse_servers(raw: str) -> dict[str, Any]:
         elif cfg["transport"] in ("streamable_http", "sse"):
             if not str(cfg.get("url") or "").startswith(("http://", "https://")):
                 raise ValueError(f"CHAI_MCP_SERVERS.{name}: 원격 transport는 http(s) url 필수")
-        else:
+        elif cfg["transport"] != "page":  # [MA-P09] page: a server inside an open web page, no address here
             raise ValueError(f"CHAI_MCP_SERVERS.{name}: 지원하지 않는 transport {cfg['transport']}")
         policy = cfg.get("policy")
         if policy is not None and not isinstance(policy, dict):
@@ -150,6 +150,8 @@ async def probe_one(name: str, cfg: dict, tool_name_prefix: bool = True) -> dict
     started = time.monotonic()
     base = {"connected": False, "error": None, "server_info": None, "protocol_version": None,
             "list_changed": None, "tools": [], "schemas": {}, "output_schemas": {}, "descriptions": {}}
+    if cfg.get("transport") == "page":  # [MA-P09] connects from the browser side, per conversation
+        return {**base, "error": "화면이 열리면 연결됩니다", "duration_ms": 0, "diagnosis": None}
     try:
         from langchain_mcp_adapters.client import MultiServerMCPClient
     except ImportError:

@@ -89,16 +89,20 @@ def _user_values() -> dict[str, str]:
 
 
 def _overridden_provider_defaults(profile, env: dict[str, str], user: dict[str, str]) -> list[str]:
-    """Profile provider base_url/model are defaults, so they rank below Settings (settings.json) and .env.
+    """Profile provider/reasoning values are defaults, so they rank below Settings (settings.json) and .env.
 
     to_env already lets real environment variables win; this drops a profile default whose key the user
     saved in Settings or an .env file, so the engine's own precedence (env > settings.json > .env) applies.
     """
+    keys = [
+        k for k in ("CHAI_REASONING_DELIVERY", "CHAI_REASONING_MODES", "CHAI_REASONING_MODELS", "CHAI_REASONING_DEFAULT")
+        if k in env and k in user
+    ]
     prov = profile.data.get("provider") or {}
     if not prov.get("name"):
-        return []
+        return keys
     up = prov["name"].upper()
-    return [k for k in (f"{up}_MODEL", f"{up}_BASE_URL") if k in env and k in user]
+    return keys + [k for k in (f"{up}_MODEL", f"{up}_BASE_URL") if k in env and k in user]
 
 
 def _runtime_value_ok(key: str, value: str) -> bool:
@@ -221,6 +225,12 @@ class Gateway:
         self.ctx = ctx
         self.profile = ctx["profile"]
         self.token = os.environ.get("MICRO_API_TOKEN", "").strip()
+        # pages served from another origin than this backend (comma-separated, e.g. https://office.example)
+        self.page_origins = frozenset(
+            o.strip().rstrip("/") for o in os.environ.get("MICRO_PAGE_ORIGINS", "").split(",") if o.strip())
+        # optional reverse-proxy subpath prefix when the proxy forwards requests unstripped (e.g. /admin/micro-agent)
+        raw_base = os.environ.get("MICRO_BASE_PATH", "").strip().rstrip("/")
+        self.base_path = ("/" + raw_base.lstrip("/")) if raw_base and raw_base != "/" else ""
 
     # ------------------------------------------------------------------ helpers
     async def _send(self, send, status: int, body, ctype="application/json", headers=()):
@@ -243,6 +253,10 @@ class Gateway:
                 "unsupported": caps["unsupported"], "active_profile": self.profile.id,
                 "profile_modules": self.profile.modules()}
 
+    def _pages_enabled(self) -> bool:
+        servers = ((self.profile.data.get("mcp") or {}).get("servers") or {}).values()
+        return bool(self.profile.modules().get("mcp")) and any(s.get("transport") == "page" for s in servers)
+
     def _authorized(self, scope) -> bool:
         if not self.token:
             return True
@@ -259,10 +273,27 @@ class Gateway:
             if not msg.get("more_body"):
                 return b"".join(chunks)
 
+    def _strip_base(self, scope: dict) -> dict:
+        if not self.base_path:
+            return scope
+        path = scope.get("path", "")
+        if path == self.base_path or path.startswith(self.base_path + "/"):
+            stripped = path[len(self.base_path):] or "/"
+            root_path = (scope.get("root_path") or "").rstrip("/") + self.base_path
+            return {**scope, "path": stripped, "root_path": root_path}
+        return scope
+
     # ------------------------------------------------------------------ ASGI
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            scope = self._strip_base(scope)
+            if scope["path"] == "/v1/page/ws" and self._pages_enabled():
+                return await self.ctx["pages"].serve(scope, receive, send, self.page_origins)  # one-time ticket inside
+            await receive()
+            return await send({"type": "websocket.close", "code": 1008})
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
+        scope = self._strip_base(scope)
         path, method = scope["path"], scope["method"]
         if path == "/healthz" and not self._authorized(scope):
             # liveness only: settings paths, provider list and tool registry stay behind the token
@@ -287,6 +318,12 @@ class Gateway:
             return await self._send(send, 200, f.read_bytes(), ctype,
                                     headers=[(b"x-content-type-options", b"nosniff"),
                                              (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'")])
+        if path in ("/v1/page", "/v1/page/bind") and method == "POST":
+            if not self._pages_enabled():
+                return await self._send(send, 403, {"detail": "the active profile has no page MCP server"})
+            from .page_mcp import handle_http
+
+            return await self._send(send, *await handle_http(self.ctx["pages"], path, await self._read_body(receive)))
         if path == "/v1/profiles" and method == "GET":
             return await self._send(send, 200, {"active": self.profile.id, "warnings": self.profile.warnings,
                                                 "profiles": list_profiles(self.ctx["data"])})
@@ -349,8 +386,11 @@ def build(profile_ref: str | None = None, data_dir: str | None = None, web_dir: 
     ctx = configure(profile_ref, data_dir, web_dir)
     import chai_host.app as engine  # imported only after the profile env is applied
 
-    if not ctx["profile"].modules().get("sessions", False):
-        from .ephemeral import EphemeralRuntime
+    from .page_mcp import PageHub
+    from .runtime import MicroRuntime
 
-        engine.HostRuntime = EphemeralRuntime  # the engine's lifespan looks this name up when it starts
+    hub = ctx["pages"] = PageHub()
+    save = bool(ctx["profile"].modules().get("sessions", False))
+    # the engine's lifespan looks this name up when it starts
+    engine.HostRuntime = lambda settings: MicroRuntime(settings, hub, save_conversations=save)
     return Gateway(engine.create_app(), ctx=ctx), ctx

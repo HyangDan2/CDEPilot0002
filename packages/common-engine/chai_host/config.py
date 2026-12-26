@@ -277,7 +277,7 @@ def _context_tokens(name: str) -> int | None:
     return None
 
 
-REASONING_MODES = ("default", "low", "medium", "high")
+REASONING_MODES = ("default", "off", "low", "medium", "high")
 REASONING_DELIVERIES = ("effort", "thinking")
 
 
@@ -303,7 +303,7 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
     if kind != "openai":
         return {**base, "reason": ("이 모델/Provider는 세션 추론 제어를 지원하지 않습니다 "
                                    f"({name}/{kind}, model={model or '-'}).")}
-    if not model or not models or model not in models:
+    if not model or not models or (model not in models and "*" not in models):
         return {**base, "reason": ("현재 모델의 추론 제어 지원 계약이 선언되지 않았습니다 "
                                    f"({name}, model={model or '-'}). 공식 문서에서 지원을 확인한 뒤 "
                                    f"{upper}_REASONING_MODELS에 모델 id를, "
@@ -324,7 +324,10 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
         if len(ordered) == 1:
             return {**base, "reason": (f"{upper}_REASONING_MODES에 default 외 지원 수준이 없습니다 "
                                        f"({name}, model={model}).")}
-    return {"supported": True, "options": ordered, "default": "default",
+    raw_default = (os.environ.get(f"{upper}_REASONING_DEFAULT")
+                   or os.environ.get("CHAI_REASONING_DEFAULT", "")).strip().lower()
+    default_mode = raw_default if raw_default in ordered else "default"
+    return {"supported": True, "options": ordered, "default": default_mode,
             "delivery": delivery, "model": model, "reason": None}
 
 

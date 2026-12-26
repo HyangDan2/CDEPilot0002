@@ -42,3 +42,25 @@ index 335cd2c760597f54e9ed2b1c8aff52ef91816ace..b29a08b6293475ea6705043e03e1bfb5
    "type": "module",
    "scripts": {
      "dev": "vite",
+diff --git a/vite.config.ts b/vite.config.ts
+index 6986350213ec3a717f55a4cedb8d00cf6a2f481a..e57690d467efe9a8ba31057add0488d1bb7e6cf9 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -5,7 +5,17 @@ import react from "@vitejs/plugin-react";
+ const API_ORIGIN = process.env.CHAI_API_ORIGIN ?? "http://127.0.0.1:8787";
+ const PORT = Number(process.env.CHAI_WEB_PORT ?? 5173);
+ 
++function normalizeBase(raw: string | undefined): string {
++  const value = (raw ?? "/").trim();
++  if (!value || value === "/") return "/";
++  const withLead = value.startsWith("/") ? value : `/${value}`;
++  return withLead.endsWith("/") ? withLead : `${withLead}/`;
++}
++
++const BASE_PATH = normalizeBase(process.env.VITE_BASE_PATH);
++
+ export default defineConfig({
++  base: BASE_PATH,
+   plugins: [react()],
+   server: {
+     host: "127.0.0.1",

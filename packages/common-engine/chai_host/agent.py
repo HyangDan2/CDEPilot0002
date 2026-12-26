@@ -254,6 +254,31 @@ class HostRuntime:
         return {"registry": registry, "workspace": workspace, "session": session,
                 "effective": effective, "view": scoped_view(registry, workspace, session)}
 
+    # [CDEPilot0002 patch MA-P09] Extension points: the product keeps one MCP session per conversation.
+    def mcp_epoch(self, thread_id: str | None):
+        """Part of the agent cache key: changes when the conversation's MCP connections change."""
+        return None
+
+    async def load_mcp(self, servers: dict, thread_id: str | None = None) -> tuple[list, dict[str, dict]]:
+        return await load_mcp_tools_status(servers, tool_name_prefix=self.settings.mcp_tool_prefix)
+
+    def gated_mcp_tools(self, effective: dict, mcp_tools: list, status: dict[str, dict]) -> set[str]:
+        """MCP tools that need an approval: named in the profile, on a gated server, or marked by the loader."""
+        names = [t.name for t in mcp_tools]
+        gated = set(gate_names(mcp_tools, self.settings.mcp_interrupt)) | (set(self.settings.interrupt_tools) & set(names))
+        for server in approval_servers(effective):
+            # 서버 정책의 승인 요구는 Scope Override로 끌 수 없다(override 언어에 필드 없음).
+            gated.update(tools_of_server(mcp_tools, server, prefixed=self.settings.mcp_tool_prefix))
+        for info in status.values():
+            gated.update(info.get("gated") or [])
+        return gated
+
+    def mcp_catalog(self, effective: dict, mcp_tools: list, status: dict[str, dict]) -> dict[str, dict]:
+        gated = self.gated_mcp_tools(effective, mcp_tools, status)
+        return {tool: {"server": server, "schema_hash": schema_hash(info.get("schemas", {}).get(tool)),
+                       "approval": tool in gated}
+                for server, info in status.items() for tool in info.get("tools", [])}
+
     async def _assemble(self, profile: ProviderProfile, workspace_root, cache_key: tuple,
                         generation: int) -> object:
         max_tokens = self.settings.max_tokens
@@ -265,8 +290,7 @@ class HostRuntime:
         backend = self.backend(workspace_root, workspace_id)
 
         plan = await self.mcp_plan(workspace_id, thread_id)
-        mcp_tools, status = await load_mcp_tools_status(
-            plan["effective"], tool_name_prefix=self.settings.mcp_tool_prefix)
+        mcp_tools, status = await self.load_mcp(plan["effective"], thread_id or None)
         scopes = memory_namespaces(workspace_id)
         recall_tool = make_recall_tool(index=self.recall, store=self.store,
                                        get_client=lambda: self.settings.embedding_client,
@@ -274,16 +298,17 @@ class HostRuntime:
         tools, conflicts = merge_tools([*TOOLS, recall_tool], mcp_tools)
         available = {t.name for t in tools}
         interrupt_on = dict(self.settings.interrupt_tools)
-        gated = set(gate_names(mcp_tools, self.settings.mcp_interrupt))
-        for server in approval_servers(plan["effective"]):
-            # 서버 정책의 승인 요구는 Scope Override로 끌 수 없다(override 언어에 필드 없음).
-            gated.update(tools_of_server(tools, server, prefixed=self.settings.mcp_tool_prefix))
+        gated = self.gated_mcp_tools(plan["effective"], mcp_tools, status)
         allowed = list(next(iter(self.settings.interrupt_tools.values()),
                             {"allowed_decisions": ["approve", "reject"]})["allowed_decisions"])
         for name in sorted(gated & available):
             interrupt_on[name] = {"allowed_decisions": allowed}
 
-        middleware = [TodoListMiddleware(), SubagentFailureMiddleware()]
+        def offered(name: str) -> bool:
+            return allowlisted(name, self.settings.tool_allowlist)
+
+        # [MA-P12] 쓸 수 없는 도구를 쓰라고 안내하지 않는다.
+        middleware = [*([TodoListMiddleware()] if offered("write_todos") else []), SubagentFailureMiddleware()]
         if self.settings.tool_allowlist is not None:
             # [CDEPilot0002 patch MA-P04] Profile Tool Allowlist는 런타임에서 강제한다(모델 노출 + 실행 모두).
             from .micro_policy import ToolAllowlistMiddleware
@@ -309,15 +334,13 @@ class HostRuntime:
             middleware=middleware,
             backend=backend,
             store=self.store,
-            memory=memory_sources,
-            skills=self.settings.skill_sources,
+            memory=memory_sources if offered("read_file") else None,  # [MA-P12]
+            skills=self.settings.skill_sources if offered("read_file") else None,
             interrupt_on=interrupt_on,
             checkpointer=self.checkpointer,
             name="chai",
         )
-        catalog = {tool: {"server": server, "schema_hash": schema_hash(info.get("schemas", {}).get(tool)),
-                          "approval": bool(policy_of(plan["effective"].get(server, {})).get("approval"))}
-                   for server, info in status.items() for tool in info.get("tools", [])}
+        catalog = self.mcp_catalog(plan["effective"], mcp_tools, status)
         if generation != self._assembly_generation:
             # 조립 도중 설정이 바뀌었다. 이 요청은 조립된 그래프로 끝내되, 옛 도구 목록을
             # 새 Catalog/캐시에 덮어쓰지 않는다(다음 조립이 새 설정으로 다시 만든다).
@@ -354,7 +377,7 @@ class HostRuntime:
         scope_sig = tuple(sorted((name, bool(policy_of(cfg).get("approval"))) for name, cfg in effective.items()))
         # FIX-06: 추론 값이 다르면 실제 모델 파라미터가 다르므로 그래프를 재사용하지 않는다.
         cache_key = (profile.name, max_tokens, workspace_key, workspace_id or "", thread_id or "", scope_sig,
-                     reasoning or "default")
+                     reasoning or "default", self.mcp_epoch(thread_id))
         cached = self._agents.get(cache_key)
         if cached is not None:
             return cached
