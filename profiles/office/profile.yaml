@@ -22,7 +22,7 @@ mcp:
       transport: page
 limits:
   max_steps: 40
-  max_tokens: 4096         # matches AI Gateway micro-agent route max_output_tokens
+  max_tokens: 16384        # supports complex multi-table/multi-doc edits under 128K/32K gateway route
   request_timeout_s: 180
 security:
   shell: false
