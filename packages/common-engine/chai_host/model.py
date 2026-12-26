@@ -52,17 +52,60 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
             raise ValueError(f"{profile.name}: 추론 제어가 지원되지 않습니다")
 
     class CompatibleChatOpenAI(ChatOpenAI):
-        """Strict OpenAI-compatible servers (DTA, AI Gateway) refuse two shapes only OpenAI itself needs:
-        max_completion_tokens, and message content as a list of text parts."""
+        """Strict OpenAI-compatible servers (DTA, AI Gateway) refuse shapes only OpenAI itself needs:
+        max_completion_tokens, developer role, non-string/list content on assistant/tool/system messages,
+        empty list user content, or empty assistant content without tool_calls."""
+
+        @staticmethod
+        def _flatten_parts(parts: list) -> str:
+            texts: list[str] = []
+            for p in parts:
+                if isinstance(p, str):
+                    texts.append(p)
+                elif isinstance(p, dict) and isinstance(p.get("text"), str):
+                    texts.append(p["text"])
+            return "\n\n".join(texts)
 
         def _get_request_payload(self, input_, *, stop=None, **kwargs):
             payload = super()._get_request_payload(input_, stop=stop, **kwargs)
             if "max_completion_tokens" in payload:
                 payload["max_tokens"] = payload.pop("max_completion_tokens")
             for message in payload.get("messages", []):
+                if message.get("role") == "developer":
+                    message["role"] = "system"
+                role = message.get("role")
                 parts = message.get("content")
-                if isinstance(parts, list) and all(isinstance(p, dict) and p.get("type") == "text" for p in parts):
-                    message["content"] = "\n\n".join(p["text"] for p in parts)
+                if role == "user":
+                    if isinstance(parts, list):
+                        if not parts or all(isinstance(p, dict) and p.get("type") == "text" for p in parts):
+                            message["content"] = self._flatten_parts(parts)
+                        else:
+                            kept = [
+                                p for p in parts
+                                if isinstance(p, dict) and (
+                                    (p.get("type") == "text" and isinstance(p.get("text"), str))
+                                    or (p.get("type") == "image_url" and isinstance(p.get("image_url"), dict))
+                                )
+                            ]
+                            message["content"] = kept if kept else ""
+                    elif not isinstance(parts, str):
+                        message["content"] = "" if parts is None else str(parts)
+                elif role in ("system", "tool"):
+                    if isinstance(parts, list):
+                        message["content"] = self._flatten_parts(parts)
+                    elif not isinstance(parts, str):
+                        message["content"] = "" if parts is None else str(parts)
+                elif role == "assistant":
+                    if isinstance(parts, list):
+                        message["content"] = self._flatten_parts(parts)
+                    elif parts is not None and not isinstance(parts, str):
+                        message["content"] = str(parts)
+                    tcs = message.get("tool_calls")
+                    if isinstance(tcs, list) and len(tcs) == 0:
+                        message.pop("tool_calls", None)
+                        tcs = None
+                    if not tcs and not isinstance(message.get("content"), str):
+                        message["content"] = ""
             return payload
 
     uds_path = os.environ.get(f"{profile.name.upper()}_SOCKET") or os.environ.get("AI_GATEWAY_SOCKET")
