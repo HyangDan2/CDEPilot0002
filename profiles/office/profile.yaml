@@ -22,7 +22,7 @@ mcp:
       transport: page
 limits:
   max_steps: 40
-  max_tokens: 8192         # one change list can fill a whole page
+  max_tokens: 2048         # leaves headroom for 16K local models while fitting a full change list
   request_timeout_s: 180
 security:
   shell: false
