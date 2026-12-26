@@ -641,19 +641,20 @@ index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821
 +            return self._denied(request)
 +        return await handler(request)
 diff --git a/model.py b/model.py
-index 882e88707abcfe48bdebce3d3a68308bdafa51a5..c167ad0ff03960fd6c553e96d4254c40da4d55e0 100644
+index 882e88707abcfe48bdebce3d3a68308bdafa51a5..f0c26e259d08cd497f92986d13871a84a8c0aa83 100644
 --- a/model.py
 +++ b/model.py
-@@ -7,6 +7,8 @@ kind=ollama  -> Ollama native /api (langchain-ollama)
+@@ -7,6 +7,9 @@ kind=ollama  -> Ollama native /api (langchain-ollama)
  
  from __future__ import annotations
  
++import os
 +from urllib.parse import urlsplit
 +
  from .config import ProviderProfile
  
  
-@@ -46,7 +48,22 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
+@@ -46,7 +49,28 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
          else:
              raise ValueError(f"{profile.name}: 추론 제어가 지원되지 않습니다")
  
@@ -671,6 +672,12 @@ index 882e88707abcfe48bdebce3d3a68308bdafa51a5..c167ad0ff03960fd6c553e96d4254c40
 +                if isinstance(parts, list) and all(isinstance(p, dict) and p.get("type") == "text" for p in parts):
 +                    message["content"] = "\n\n".join(p["text"] for p in parts)
 +            return payload
++
++    uds_path = os.environ.get(f"{profile.name.upper()}_SOCKET") or os.environ.get("AI_GATEWAY_SOCKET")
++    if uds_path:
++        import httpx
++        extra["http_client"] = httpx.Client(transport=httpx.HTTPTransport(uds=uds_path), timeout=timeout)
++        extra["http_async_client"] = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=uds_path), timeout=timeout)
 +
 +    client = ChatOpenAI if urlsplit(profile.base_url).hostname == "api.openai.com" else CompatibleChatOpenAI
 +    return client(

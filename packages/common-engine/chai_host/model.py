@@ -7,6 +7,7 @@ kind=ollama  -> Ollama native /api (langchain-ollama)
 
 from __future__ import annotations
 
+import os
 from urllib.parse import urlsplit
 
 from .config import ProviderProfile
@@ -61,6 +62,12 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
                 if isinstance(parts, list) and all(isinstance(p, dict) and p.get("type") == "text" for p in parts):
                     message["content"] = "\n\n".join(p["text"] for p in parts)
             return payload
+
+    uds_path = os.environ.get(f"{profile.name.upper()}_SOCKET") or os.environ.get("AI_GATEWAY_SOCKET")
+    if uds_path:
+        import httpx
+        extra["http_client"] = httpx.Client(transport=httpx.HTTPTransport(uds=uds_path), timeout=timeout)
+        extra["http_async_client"] = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=uds_path), timeout=timeout)
 
     client = ChatOpenAI if urlsplit(profile.base_url).hostname == "api.openai.com" else CompatibleChatOpenAI
     return client(
