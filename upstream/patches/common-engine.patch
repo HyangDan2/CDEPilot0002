@@ -174,7 +174,7 @@ index 3576d63aa9d0adf9c2fb3b807491e46ea1e10d26..a4dc0f09409802ee8109b53957598211
          if cached is not None:
              return cached
 diff --git a/app.py b/app.py
-index 9f2e1f5520c35b164212b31c240bcf249defdf94..cde8e9886025dab31b754c774c4aa260d443f152 100644
+index 9f2e1f5520c35b164212b31c240bcf249defdf94..07f46c0eb5f35a4548a648695db409bf97f88c51 100644
 --- a/app.py
 +++ b/app.py
 @@ -37,6 +37,7 @@ from __future__ import annotations
@@ -195,6 +195,15 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..cde8e9886025dab31b754c774c4aa260
  from .workspaces import WorkspaceError
  
  log = logging.getLogger("chai.host.app")
+@@ -107,7 +107,7 @@ class RunRequest(BaseModel):
+     workspace_id: str | None = None
+     attachments: list[Attachment] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
+     # 세션 단위 추론 제어. None이면 세션에 저장된 값을 쓰고, 없으면 provider 기본값이다.
+-    reasoning: str | None = Field(default=None, pattern="^(default|low|medium|high)$")
++    reasoning: str | None = Field(default=None, pattern="^(default|off|low|medium|high)$")
+     # Deep Agents SkillsMiddleware의 pinned_skills: 이름으로 SKILL.md 본문 확정 주입 (R04 네이티브 경로)
+     pinned_skills: list[str] = Field(default_factory=list, max_length=8)
+ 
 @@ -220,9 +220,22 @@ async def lifespan(app: FastAPI):
      start_parent_watchdog(os.environ.get("CHAI_PRODUCT", ""))
      log.info("host started: active=%s providers=%s gated=%s", runtime.settings.provider,
@@ -292,7 +301,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..cde8e9886025dab31b754c774c4aa260
                  for tool in candidates:
                      name = tool.get("name") or ""
 diff --git a/config.py b/config.py
-index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfab8758cee 100644
+index 003c556086048a4722b1b47e29addda180725f7a..843ffb664dd09244b91df8999b2772e6f30cbd69 100644
 --- a/config.py
 +++ b/config.py
 @@ -234,6 +234,10 @@ class Settings:
@@ -306,7 +315,37 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
  
      def get(self, name: str | None) -> ProviderProfile:
          """요청 provider를 그대로 해석한다. 미준비라고 다른 provider로 조용히 바뀌지 않는다 (자동 fallback 금지)."""
-@@ -419,6 +423,7 @@ def load_settings() -> Settings:
+@@ -273,7 +277,7 @@ def _context_tokens(name: str) -> int | None:
+     return None
+ 
+ 
+-REASONING_MODES = ("default", "low", "medium", "high")
++REASONING_MODES = ("default", "off", "low", "medium", "high")
+ REASONING_DELIVERIES = ("effort", "thinking")
+ 
+ 
+@@ -299,7 +303,7 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
+     if kind != "openai":
+         return {**base, "reason": ("이 모델/Provider는 세션 추론 제어를 지원하지 않습니다 "
+                                    f"({name}/{kind}, model={model or '-'}).")}
+-    if not model or not models or model not in models:
++    if not model or not models or (model not in models and "*" not in models):
+         return {**base, "reason": ("현재 모델의 추론 제어 지원 계약이 선언되지 않았습니다 "
+                                    f"({name}, model={model or '-'}). 공식 문서에서 지원을 확인한 뒤 "
+                                    f"{upper}_REASONING_MODELS에 모델 id를, "
+@@ -320,7 +324,10 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
+         if len(ordered) == 1:
+             return {**base, "reason": (f"{upper}_REASONING_MODES에 default 외 지원 수준이 없습니다 "
+                                        f"({name}, model={model}).")}
+-    return {"supported": True, "options": ordered, "default": "default",
++    raw_default = (os.environ.get(f"{upper}_REASONING_DEFAULT")
++                   or os.environ.get("CHAI_REASONING_DEFAULT", "")).strip().lower()
++    default_mode = raw_default if raw_default in ordered else "default"
++    return {"supported": True, "options": ordered, "default": default_mode,
+             "delivery": delivery, "model": model, "reason": None}
+ 
+ 
+@@ -419,6 +426,7 @@ def load_settings() -> Settings:
  
      summary_trigger_raw = os.environ.get("CHAI_SUMMARY_TRIGGER_TOKENS", "").strip()
      official_only = os.environ.get("CHAI_OFFICIAL_ONLY", "").strip() in ("1", "true", "yes")
@@ -314,7 +353,7 @@ index 003c556086048a4722b1b47e29addda180725f7a..e45d2b440d81eac520deb14e48f8dbfa
  
      return Settings(
          provider=active,
-@@ -449,9 +454,31 @@ def load_settings() -> Settings:
+@@ -449,9 +457,31 @@ def load_settings() -> Settings:
          settings_file={"path": saved["path"], "exists": saved["exists"], "version": saved["version"],
                         "updated_at": saved.get("updated_at"), "error": saved.get("error"),
                         "applied_keys": sorted(applied), "stored_keys": sorted(saved["env"])},
@@ -641,7 +680,7 @@ index 0000000000000000000000000000000000000000..2a6ba26d2d74ab1d1e66d1d97c0c3821
 +            return self._denied(request)
 +        return await handler(request)
 diff --git a/model.py b/model.py
-index 882e88707abcfe48bdebce3d3a68308bdafa51a5..f0c26e259d08cd497f92986d13871a84a8c0aa83 100644
+index 882e88707abcfe48bdebce3d3a68308bdafa51a5..eb541d9297e61e48d251a23eebb83d95da340c7c 100644
 --- a/model.py
 +++ b/model.py
 @@ -7,6 +7,9 @@ kind=ollama  -> Ollama native /api (langchain-ollama)
@@ -654,7 +693,16 @@ index 882e88707abcfe48bdebce3d3a68308bdafa51a5..f0c26e259d08cd497f92986d13871a84
  from .config import ProviderProfile
  
  
-@@ -46,7 +49,28 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
+@@ -38,6 +41,8 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
+         capability = profile.reasoning or {}
+         delivery = capability.get("delivery")
+         if delivery == "effort":
++            if reasoning not in ("off", "low", "medium", "high"):
++                raise ValueError(f"{profile.name}: 지원되지 않는 추론 값입니다: {reasoning}")
+             extra["reasoning_effort"] = reasoning
+         elif delivery == "thinking":
+             if reasoning != "high":
+@@ -46,7 +51,31 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
          else:
              raise ValueError(f"{profile.name}: 추론 제어가 지원되지 않습니다")
  
@@ -678,6 +726,9 @@ index 882e88707abcfe48bdebce3d3a68308bdafa51a5..f0c26e259d08cd497f92986d13871a84
 +        import httpx
 +        extra["http_client"] = httpx.Client(transport=httpx.HTTPTransport(uds=uds_path), timeout=timeout)
 +        extra["http_async_client"] = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=uds_path), timeout=timeout)
++
++    if "stream_chunk_timeout" in getattr(ChatOpenAI, "model_fields", {}):
++        extra.setdefault("stream_chunk_timeout", timeout)
 +
 +    client = ChatOpenAI if urlsplit(profile.base_url).hostname == "api.openai.com" else CompatibleChatOpenAI
 +    return client(

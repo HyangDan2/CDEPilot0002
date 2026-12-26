@@ -107,7 +107,7 @@ class RunRequest(BaseModel):
     workspace_id: str | None = None
     attachments: list[Attachment] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
     # 세션 단위 추론 제어. None이면 세션에 저장된 값을 쓰고, 없으면 provider 기본값이다.
-    reasoning: str | None = Field(default=None, pattern="^(default|low|medium|high)$")
+    reasoning: str | None = Field(default=None, pattern="^(default|off|low|medium|high)$")
     # Deep Agents SkillsMiddleware의 pinned_skills: 이름으로 SKILL.md 본문 확정 주입 (R04 네이티브 경로)
     pinned_skills: list[str] = Field(default_factory=list, max_length=8)
 

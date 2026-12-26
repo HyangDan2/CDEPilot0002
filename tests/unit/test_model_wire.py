@@ -25,3 +25,20 @@ def test_compatible_server():
 def test_openai_itself_is_unchanged():
     sent = payload("https://api.openai.com/v1")
     assert sent["max_completion_tokens"] == 77 and "max_tokens" not in sent
+
+
+def test_reasoning_effort_wire_forwarding():
+    cap = {"supported": True, "options": ["default", "off", "low", "medium", "high"],
+           "default": "default", "delivery": "effort", "model": "m", "reason": None}
+    profile = ProviderProfile(name="gateway", kind="openai", base_url="http://127.0.0.1:8770/v1",
+                              model="m", api_key="test-not-a-secret", max_input_tokens=None, reasoning=cap)
+    msgs = [HumanMessage("hi")]
+
+    sent_default = build_chat_model(profile, max_tokens=77, timeout=5, reasoning="default")._get_request_payload(msgs)
+    assert "reasoning_effort" not in sent_default
+
+    sent_off = build_chat_model(profile, max_tokens=77, timeout=5, reasoning="off")._get_request_payload(msgs)
+    assert sent_off["reasoning_effort"] == "off"
+
+    sent_low = build_chat_model(profile, max_tokens=77, timeout=5, reasoning="low")._get_request_payload(msgs)
+    assert sent_low["reasoning_effort"] == "low"

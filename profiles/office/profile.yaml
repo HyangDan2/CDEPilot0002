@@ -24,6 +24,10 @@ limits:
   max_steps: 40
   max_tokens: 16384        # supports complex multi-table/multi-doc edits under 128K/32K gateway route
   request_timeout_s: 180
+reasoning:
+  delivery: effort
+  modes: [default, "off", low, medium, high]
+  default: default
 security:
   shell: false
   filesystem: none

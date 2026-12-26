@@ -41,6 +41,8 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
         capability = profile.reasoning or {}
         delivery = capability.get("delivery")
         if delivery == "effort":
+            if reasoning not in ("off", "low", "medium", "high"):
+                raise ValueError(f"{profile.name}: 지원되지 않는 추론 값입니다: {reasoning}")
             extra["reasoning_effort"] = reasoning
         elif delivery == "thinking":
             if reasoning != "high":
@@ -68,6 +70,9 @@ def build_chat_model(profile: ProviderProfile, *, max_tokens: int, timeout: floa
         import httpx
         extra["http_client"] = httpx.Client(transport=httpx.HTTPTransport(uds=uds_path), timeout=timeout)
         extra["http_async_client"] = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=uds_path), timeout=timeout)
+
+    if "stream_chunk_timeout" in getattr(ChatOpenAI, "model_fields", {}):
+        extra.setdefault("stream_chunk_timeout", timeout)
 
     client = ChatOpenAI if urlsplit(profile.base_url).hostname == "api.openai.com" else CompatibleChatOpenAI
     return client(

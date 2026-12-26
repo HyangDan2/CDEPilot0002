@@ -231,6 +231,14 @@ export function RunLine({ obs }: { obs: RunObservation | null }) {
   );
 }
 
+const REASONING_LABELS: Record<string, string> = {
+  default: "기본",
+  off: "끔",
+  low: "낮음",
+  medium: "보통",
+  high: "높음",
+};
+
 export function Chat(props: {
   title: string;
   welcome: string;
@@ -239,6 +247,9 @@ export function Chat(props: {
   attachments: ChaiAttachment[];
   onAttach: (files: FileList | null) => void;
   onRemoveAttachment: (name: string) => void;
+  reasoning: string;
+  reasoningOptions: string[];
+  onReasoningChange: (value: string) => void;
   observation: RunObservation | null;
   artifacts: ReactNode;
 }) {
@@ -308,6 +319,26 @@ export function Chat(props: {
               </ComposerPrimitive.Send>
             </ThreadPrimitive.If>
           </div>
+          {props.reasoningOptions.length > 1 ? (
+            <div className="composer__foot">
+              <label className="composer__reasoning">
+                <span className="composer__reasoning-label">{t("추론")}</span>
+                <select
+                  className="composer__select"
+                  aria-label={t("추론")}
+                  data-testid="reasoning-select"
+                  value={props.reasoning}
+                  onChange={(e) => props.onReasoningChange(e.target.value)}
+                >
+                  {props.reasoningOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {REASONING_LABELS[opt] ? t(REASONING_LABELS[opt]) : opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
         </ComposerPrimitive.Root>
       </div>
     </ThreadPrimitive.Root>

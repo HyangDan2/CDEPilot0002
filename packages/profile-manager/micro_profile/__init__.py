@@ -70,6 +70,13 @@ def parse(text: str, root: Path | None = None) -> Profile:
         raise ProfileError(f"profile.yaml is not valid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise ProfileError("profile.yaml must be a mapping")
+    # YAML 1.1 (PyYAML) parses unquoted `off` as boolean False; normalize inside reasoning config.
+    rcfg = data.get("reasoning")
+    if isinstance(rcfg, dict):
+        if isinstance(rcfg.get("modes"), list):
+            rcfg["modes"] = ["off" if m is False else m for m in rcfg["modes"]]
+        if rcfg.get("default") is False:
+            rcfg["default"] = "off"
     errors = validate("AgentProfile", data)
     if errors:
         raise ProfileError("profile schema violations: " + "; ".join(errors[:8]))
@@ -274,6 +281,20 @@ def to_env(profile: Profile, data_dir: str | Path, environ: dict | None = None,
             env[f"{up}_BASE_URL"] = prov["base_url"]
     if not profile.modules().get("skills"):
         env["CHAI_SKILL_SOURCES"] = ""
+    reasoning = d.get("reasoning") or {}
+    if reasoning:
+        delivery = str(reasoning.get("delivery") or "").strip().lower()
+        modes = [str(m).strip().lower() for m in (reasoning.get("modes") or []) if str(m).strip()]
+        if delivery and modes:
+            if not environ.get("CHAI_REASONING_DELIVERY"):
+                env["CHAI_REASONING_DELIVERY"] = delivery
+            if not environ.get("CHAI_REASONING_MODES"):
+                env["CHAI_REASONING_MODES"] = ",".join(modes)
+            if not environ.get("CHAI_REASONING_MODELS"):
+                env["CHAI_REASONING_MODELS"] = "*"
+            default_mode = str(reasoning.get("default") or "").strip().lower()
+            if default_mode and not environ.get("CHAI_REASONING_DEFAULT"):
+                env["CHAI_REASONING_DEFAULT"] = default_mode
     return env
 
 

@@ -160,3 +160,39 @@ def test_attachments_without_artifacts_allow_only_read_file(tmp_path):
     p = mp.parse(BASE + "modules: {attachments: false, artifacts: false}\n")
     allow = tuple(mp.to_env(p, tmp_path, {})["MICRO_TOOL_ALLOWLIST"].split(","))
     assert not allowlisted("read_file", allow)
+
+
+def test_office_profile_dynamic_reasoning_for_any_gateway_model(tmp_path, monkeypatch):
+    from chai_host import config as chai_config
+
+    p = mp.load(ROOT / "profiles" / "office")
+    env = mp.to_env(p, tmp_path, {})
+    assert env["CHAI_REASONING_DELIVERY"] == "effort"
+    assert env["CHAI_REASONING_MODES"] == "default,off,low,medium,high"
+    assert env["CHAI_REASONING_MODELS"] == "*"
+    assert env["CHAI_REASONING_DEFAULT"] == "default"
+
+    for key in ("GATEWAY_REASONING_MODELS", "GATEWAY_REASONING_MODES", "GATEWAY_REASONING_DELIVERY",
+                "CHAI_REASONING_MODELS", "CHAI_REASONING_MODES", "CHAI_REASONING_DELIVERY", "CHAI_REASONING_DEFAULT"):
+        monkeypatch.delenv(key, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("CHAI_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CHAI_PROVIDER", "gateway")
+    monkeypatch.setenv("GATEWAY_BASE_URL", "http://127.0.0.1:8770/v1")
+    monkeypatch.setenv("GATEWAY_MODEL", "any-runtime-model-id")
+
+    settings = chai_config.load_settings()
+    cap = settings.providers["gateway"].reasoning
+    assert cap["supported"] is True
+    assert cap["delivery"] == "effort"
+    assert cap["options"] == ["default", "off", "low", "medium", "high"]
+    assert cap["default"] == "default"
+    assert cap["model"] == "any-runtime-model-id"
+
+
+def test_contract_accepts_reasoning_off():
+    sys.path.insert(0, str(ROOT / "packages" / "agent-contract"))
+    from contract import validate
+
+    assert validate("AgentRun", {"message": "hi", "reasoning": "off"}) == []

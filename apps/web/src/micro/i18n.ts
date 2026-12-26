@@ -130,6 +130,12 @@ const EN: Record<string, string> = {
   "프로바이더": "Provider",
   "API 키": "API key",
   "모델 이름": "Model name",
+  "추론": "Reasoning",
+  "기본": "Default",
+  "끔": "Off",
+  "낮음": "Low",
+  "보통": "Medium",
+  "높음": "High",
 };
 
 const TABLES: Record<Locale, Record<string, string> | null> = { "ko-KR": null, "en-US": EN };
