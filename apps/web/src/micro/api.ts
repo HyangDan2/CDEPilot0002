@@ -1,8 +1,8 @@
 /**
  * Product-only endpoints served by the Micro Agent gateway (apps/backend/micro_backend/app.py).
- * Everything else goes through the internalized engine adapter in ../engine.
+ * Everything else goes through the @hd2lab/chai-web client package.
  */
-import { authHeaders, promptForToken } from "../engine/auth";
+import { authHeaders, promptForToken } from "@hd2lab/chai-web/auth";
 import { apiUrl } from "./basePath";
 
 async function call(path: string, init?: RequestInit): Promise<Response> {

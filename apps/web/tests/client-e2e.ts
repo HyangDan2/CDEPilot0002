@@ -5,9 +5,9 @@
  *   node client-e2e.mjs <base-url> <mock|real>
  * Prints one JSON line per check and exits 1 on the first failure.
  */
-import { createAgentAdapter, type RunObservation } from "../src/engine/adapter";
-import { approvalStore } from "../src/engine/approvals";
-import { listFiles, listSessions, loadThread } from "../src/engine/client";
+import { createAgentAdapter, type RunObservation } from "@hd2lab/chai-web/adapter";
+import { approvalStore } from "@hd2lab/chai-web/approvals";
+import { listFiles, listSessions, loadThread } from "@hd2lab/chai-web/client";
 import { getCapabilities, getProfile } from "../src/micro/api";
 
 const [base, kind] = process.argv.slice(2);

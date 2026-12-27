@@ -13,8 +13,8 @@ import logging
 import time
 from pathlib import Path
 
-from .engine.agent import HostRuntime
-from .engine.sessions import SessionStore
+from chai_host.agent import HostRuntime
+from chai_host.sessions import SessionStore
 
 from .mcp_sessions import SessionPool
 from .page_mcp import PageHub

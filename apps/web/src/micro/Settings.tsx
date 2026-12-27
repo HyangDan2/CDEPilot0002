@@ -6,7 +6,7 @@
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { isDesktop } from "../engine/desktop";
+import { isDesktop } from "@hd2lab/chai-web/desktop";
 import type { Readiness } from "./readiness";
 import {
   envFromForm,
@@ -16,7 +16,7 @@ import {
   type ProviderForm,
   type SettingsForm,
   type SettingsView,
-} from "../engine/settings";
+} from "@hd2lab/chai-web/settings";
 import {
   exportProfile,
   importProfile,

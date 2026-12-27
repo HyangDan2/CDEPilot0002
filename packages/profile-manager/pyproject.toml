@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "micro-profile"
+version = "0.1.0"
+description = "Micro Agent Profile parser, validator, and environment compiler"
+requires-python = ">=3.11"
+dependencies = [
+    "PyYAML>=6.0",
+    "micro-agent-contract",
+]
+
+[tool.setuptools]
+packages = ["micro_profile"]

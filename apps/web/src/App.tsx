@@ -7,7 +7,7 @@ import { AssistantRuntimeProvider, useLocalRuntime, type ThreadMessageLike } fro
 import { Download, History, Plus, Settings as Cog, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { createAgentAdapter, type RunObservation } from "./engine/adapter";
+import { createAgentAdapter, type RunObservation } from "@hd2lab/chai-web/adapter";
 import {
   fileUrl,
   listFiles,
@@ -20,9 +20,9 @@ import {
   type FileEntry,
   type PendingApproval,
   type SessionInfo,
-} from "./engine/client";
-import { DECISION_LABELS } from "./engine/approvals";
-import { getHealth, type Health } from "./engine/sse";
+} from "@hd2lab/chai-web/client";
+import { DECISION_LABELS } from "@hd2lab/chai-web/approvals";
+import { getHealth, type Health } from "@hd2lab/chai-web/sse";
 import { bindPage, downloadUrl, embeddingPage, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";

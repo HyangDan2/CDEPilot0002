@@ -54,6 +54,8 @@ datas += tree(PKG / "agent-contract", "packages/agent-contract", ("*.py", "*.jso
 datas += tree(ROOT / "profiles", "profiles")
 if (ROOT / "docs" / "THIRD-PARTY-NOTICES.md").is_file():
     datas += [(str(ROOT / "docs" / "THIRD-PARTY-NOTICES.md"), "docs")]
+if (ROOT / "vendor" / "manifest.json").is_file():
+    datas += [(str(ROOT / "vendor" / "manifest.json"), "vendor")]
 web = ROOT / "apps" / "web" / "dist"
 if not (web / "index.html").is_file():
     raise SystemExit("apps/web/dist missing: run `npm --prefix apps/web ci && npm --prefix apps/web run build` first")
@@ -70,7 +72,7 @@ for part, probe in (("mcpilot", "apps/server/dist/main.js"), ("node", "LICENSE")
     elif os.environ.get("MICRO_REQUIRE_RUNTIME") == "1":
         raise SystemExit(f"runtime/{part} missing: build it first (see apps/desktop/build/build-sidecar.sh)")
 
-hidden = collect_submodules("micro_backend") + ["micro_profile", "contract"]
+hidden = collect_submodules("micro_backend") + collect_submodules("chai_host") + ["micro_profile", "contract"]
 hidden += [
     "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.loops.asyncio", "uvicorn.protocols.http.auto",
     "uvicorn.protocols.http.h11_impl", "uvicorn.protocols.websockets.auto",

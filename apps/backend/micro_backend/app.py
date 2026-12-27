@@ -67,11 +67,11 @@ def _read_active(data: Path) -> str | None:
 
 def _user_values() -> dict[str, str]:
     """Non-empty values the user saved in Settings (settings.json) or an .env file; Settings wins over .env."""
-    from .engine import config as engine_config, user_settings
+    from chai_host import config as chai_config, user_settings
     from dotenv import dotenv_values
 
     out: dict[str, str] = {}
-    for f in engine_config._env_file_candidates():
+    for f in chai_config._env_file_candidates():
         if f.is_file():
             for k, v in dotenv_values(f).items():
                 if (v or "").strip():
@@ -296,10 +296,22 @@ class Gateway:
         import micro_profile as mp
         from contract import CONTRACT_VERSION
 
+        engine_info = {"name": "chai-host", "source_commit_sha": "unknown", "version": __version__}
+        manifest_path = paths.resources_root() / "vendor" / "manifest.json"
+        if manifest_path.is_file():
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                py_art = (manifest.get("artifacts") or {}).get("chai_host") or {}
+                engine_info = {
+                    "name": "chai-host",
+                    "source_commit_sha": str(manifest.get("source_commit_sha") or "bridge"),
+                    "version": str(py_art.get("version") or __version__),
+                }
+            except (OSError, ValueError):
+                pass
         caps = mp.capabilities()
         return {"contract_version": CONTRACT_VERSION, "product_version": __version__,
-                "engine": {"name": "micro-engine", "source_commit_sha": "internalized",
-                           "version": __version__},
+                "engine": engine_info,
                 "modules": caps["modules"], "mcp_transports": caps["mcp_transports"],
                 "unsupported": caps["unsupported"], "active_profile": self.profile.id,
                 "profile_modules": self.profile.modules()}
@@ -466,16 +478,15 @@ class Gateway:
 
 def build(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None):
     ctx = configure(profile_ref, data_dir, web_dir)
-    from .engine import app as engine  # imported only after the profile env is applied
+    from chai_host import app as engine  # imported only after the profile env is applied
 
     from .page_mcp import PageHub
     from .runtime import MicroRuntime
 
     hub = ctx["pages"] = PageHub()
     save = bool(ctx["profile"].modules().get("sessions", False))
-    # the engine's lifespan looks this name up when it starts
-    engine.HostRuntime = lambda settings: MicroRuntime(settings, hub, save_conversations=save)
-    return Gateway(engine.create_app(), ctx=ctx), ctx
+    inner = engine.create_app(runtime_factory=lambda settings: MicroRuntime(settings, hub, save_conversations=save))
+    return Gateway(inner, ctx=ctx), ctx
 
 
 class ProfileMux:
@@ -571,17 +582,9 @@ def build_multi(profile_refs: list[str], default_profile: str | None = None,
     base_env = dict(os.environ)
     gateways: dict[str, Gateway] = {}
     ctxs: dict[str, dict] = {}
-    from .engine import app as engine
+    from chai_host import app as engine
     from .page_mcp import PageHub
     from .runtime import MicroRuntime
-
-    profile_runtimes: dict[int, tuple[PageHub, bool]] = {}
-
-    def _runtime_factory(settings):
-        hub, save = profile_runtimes.get(id(settings), (PageHub(), False))
-        return MicroRuntime(settings, hub, save_conversations=save)
-
-    engine.HostRuntime = _runtime_factory
 
     try:
         for ref in refs:
@@ -594,8 +597,9 @@ def build_multi(profile_refs: list[str], default_profile: str | None = None,
             pid = ctx["profile"].id
             hub = ctx["pages"] = PageHub()
             save = bool(ctx["profile"].modules().get("sessions", False))
-            inner = engine.create_app()
-            profile_runtimes[id(inner.state.settings)] = (hub, save)
+            inner = engine.create_app(
+                runtime_factory=lambda settings, _hub=hub, _save=save: MicroRuntime(settings, _hub, save_conversations=_save)
+            )
             gateways[pid] = Gateway(inner, ctx=ctx)
             ctxs[pid] = ctx
     finally:

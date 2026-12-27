@@ -9,7 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "apps" / "backend"))
-from micro_backend.engine.micro_policy import allowlisted  # noqa: E402
+from chai_host.micro_policy import allowlisted  # noqa: E402
 
 BASE = "schema: micro-agent-profile/v1\nid: t1\nname: T\n"
 
@@ -156,7 +156,7 @@ def test_attachments_without_artifacts_allow_only_read_file(tmp_path):
 
 
 def test_reasoning_requires_explicit_model_and_rejects_wildcard(tmp_path, monkeypatch):
-    from micro_backend.engine import config as engine_config
+    from chai_host import config as engine_config
 
     # Office profile does not emit wildcard reasoning env vars; AI Gateway owns flow control.
     p = mp.load(ROOT / "profiles" / "office")
