@@ -184,32 +184,32 @@ def _check_bundled_mcpilot(home: str, bundled: dict, profile) -> None:
             "and check whether antivirus quarantined files")
 
 
-def _sync_gateway_limits(env: dict[str, str]) -> None:
-    """Sync context/output token budgets from AI Gateway `GET /v1/models` when gateway mode is active.
+def _sync_gateway_limits(env: dict[str, str], profile=None) -> None:
+    """Sync context/output token budgets from AI Gateway (`GET /internal/{route}/limits`, fallback `/v1/models`).
 
+    Applies to any provider routed through AI Gateway (default `gateway` or dedicated route providers like `hd2todo`).
     Best-effort only: any socket/network/timeout error is logged at debug level and startup continues safely.
     """
-    active = (os.environ.get("CHAI_PROVIDER") or env.get("CHAI_PROVIDER") or "").strip().lower()
-    if active and active != "gateway":
-        return
+    prof_prov = ((profile.data.get("provider") or {}).get("name") if profile is not None else "") or ""
+    active = (prof_prov or os.environ.get("CHAI_PROVIDER") or env.get("CHAI_PROVIDER") or "gateway").strip().lower()
+    prefix = active.upper()
+
     uds_path = (
-        os.environ.get("GATEWAY_SOCKET")
+        os.environ.get(f"{prefix}_SOCKET")
         or os.environ.get("AI_GATEWAY_SOCKET")
-        or env.get("GATEWAY_SOCKET")
+        or env.get(f"{prefix}_SOCKET")
         or ""
     ).strip()
-    base_url = (os.environ.get("GATEWAY_BASE_URL") or env.get("GATEWAY_BASE_URL") or "").strip().rstrip("/")
-    model = (os.environ.get("GATEWAY_MODEL") or env.get("GATEWAY_MODEL") or "").strip()
-    if not model or not (base_url or uds_path):
+    base_url = (os.environ.get(f"{prefix}_BASE_URL") or env.get(f"{prefix}_BASE_URL") or "").strip().rstrip("/")
+    route = (os.environ.get(f"{prefix}_MODEL") or env.get(f"{prefix}_MODEL") or "").strip()
+    if not route or not (uds_path or (active == "gateway" and base_url)):
         return
 
-    if base_url:
-        models_url = f"{base_url}/models" if base_url.endswith("/v1") else f"{base_url}/v1/models"
-    else:
-        models_url = "http://localhost/v1/models"
-    api_key = (os.environ.get("GATEWAY_API_KEY") or env.get("GATEWAY_API_KEY") or "").strip()
+    api_key = (os.environ.get(f"{prefix}_API_KEY") or env.get(f"{prefix}_API_KEY") or "").strip()
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
+    ctx_len: int | None = None
+    max_out: int | None = None
     try:
         import httpx
 
@@ -217,29 +217,48 @@ def _sync_gateway_limits(env: dict[str, str]) -> None:
         if uds_path:
             client_kwargs["transport"] = httpx.HTTPTransport(uds=uds_path)
         with httpx.Client(**client_kwargs) as client:
-            resp = client.get(models_url, headers=headers)
-            resp.raise_for_status()
-            payload = resp.json()
+            if uds_path:
+                lim_resp = client.get(f"http://gateway/internal/{route}/limits", headers=headers)
+                if lim_resp.status_code == 200:
+                    lim = lim_resp.json()
+                    if isinstance(lim, dict):
+                        c = lim.get("context_tokens") or lim.get("context_length")
+                        m = lim.get("max_output_tokens")
+                        if isinstance(c, int) and not isinstance(c, bool) and c > 0:
+                            ctx_len = c
+                        if isinstance(m, int) and not isinstance(m, bool) and m > 0:
+                            max_out = m
+            if ctx_len is None or max_out is None:
+                if base_url:
+                    models_url = f"{base_url}/models" if base_url.endswith("/v1") else f"{base_url}/v1/models"
+                else:
+                    models_url = "http://gateway/v1/models"
+                resp = client.get(models_url, headers=headers)
+                resp.raise_for_status()
+                payload = resp.json()
+                entries = payload.get("data") if isinstance(payload, dict) else None
+                match = next((e for e in (entries or []) if isinstance(e, dict) and e.get("id") == route), None)
+                if match:
+                    c = match.get("context_length") or match.get("context_tokens")
+                    m = match.get("max_output_tokens")
+                    if ctx_len is None and isinstance(c, int) and not isinstance(c, bool) and c > 0:
+                        ctx_len = c
+                    if max_out is None and isinstance(m, int) and not isinstance(m, bool) and m > 0:
+                        max_out = m
     except Exception as exc:  # noqa: BLE001 - best-effort sync; offline/test boot falls back safely
-        log.debug("gateway /v1/models sync skipped: %s", exc)
+        log.debug("gateway limits sync skipped for route=%s: %s", route, exc)
         return
 
-    entries = payload.get("data") if isinstance(payload, dict) else None
-    if not isinstance(entries, list):
-        return
-    match = next((e for e in entries if isinstance(e, dict) and e.get("id") == model), None)
-    if not match:
-        return
-
-    ctx_len = match.get("context_length")
-    if isinstance(ctx_len, int) and not isinstance(ctx_len, bool) and ctx_len > 0:
-        if not os.environ.get("GATEWAY_CONTEXT_TOKENS", "").strip():
-            os.environ["GATEWAY_CONTEXT_TOKENS"] = str(ctx_len)
-            env["GATEWAY_CONTEXT_TOKENS"] = str(ctx_len)
-    max_out = match.get("max_output_tokens")
-    if isinstance(max_out, int) and not isinstance(max_out, bool) and max_out > 0:
+    ctx_key = f"{prefix}_CONTEXT_TOKENS"
+    if ctx_len is not None and not os.environ.get(ctx_key, "").strip():
+        os.environ[ctx_key] = str(ctx_len)
+        env[ctx_key] = str(ctx_len)
+    if max_out is not None:
         os.environ["CHAI_MAX_TOKENS"] = str(max_out)
         env["CHAI_MAX_TOKENS"] = str(max_out)
+    if ctx_len is not None or max_out is not None:
+        log.info("synced AI Gateway limits for route=%s (provider=%s): context_tokens=%s max_output_tokens=%s",
+                 route, active, ctx_len, max_out)
 
 
 def configure(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None) -> dict:
@@ -260,7 +279,7 @@ def configure(profile_ref: str | None = None, data_dir: str | None = None, web_d
     env = mp.to_env(profile, data, subst=subst)
     for key in _overridden_provider_defaults(profile, env, user):
         env.pop(key)
-    _sync_gateway_limits(env)
+    _sync_gateway_limits(env, profile)
     os.environ.update(env)
     if web_dir is not None:
         os.environ["CHAI_WEB_DIR"] = web_dir
