@@ -573,8 +573,10 @@ def build_multi(profile_refs: list[str], default_profile: str | None = None,
     if len(refs) == 1:
         return build(refs[0], data_dir, web_dir)
 
-    base_env = dict(os.environ)
+    paths.ensure_import_paths()
     base_data = paths.data_dir(data_dir)
+    os.environ["CHAI_DATA_DIR"] = str(base_data)
+    base_env = dict(os.environ)
     gateways: dict[str, Gateway] = {}
     ctxs: dict[str, dict] = {}
     import chai_host.app as engine
