@@ -1,11 +1,12 @@
 /**
- * CHAI Host REST 보조 경로 (SSE dışında) — 세션 목록/복원, 산출물, 취소.
- * 백엔드: apps/host/chai_host/app.py. 시크릿은 응답에 없다 (R10.4).
+ * Micro Agent Engine REST 보조 경로 (SSE 이외) — 세션 목록/복원, 산출물, 취소.
+ * 백엔드: apps/backend/micro_backend/engine/app.py. 시크릿은 응답에 없다 (R10.4).
  */
 
 import type { ThreadMessageLike } from "@assistant-ui/react";
 
 import { authHeaders, promptForToken } from "./auth";
+import { apiUrl } from "../micro/basePath";
 
 type MessageContent = NonNullable<ThreadMessageLike["content"]>;
 
@@ -54,8 +55,9 @@ type ThreadResponse = {
 };
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  let res = await fetch(path, authHeaders(init));
-  if (res.status === 401 && promptForToken()) res = await fetch(path, authHeaders(init));
+  const url = apiUrl(path);
+  let res = await fetch(url, authHeaders(init));
+  if (res.status === 401 && promptForToken()) res = await fetch(url, authHeaders(init));
   if (!res.ok) {
     const raw = (await res.text()).slice(0, 500);
     let detail = raw;
@@ -159,7 +161,7 @@ export const uploadWorkspaceFile = (id: string, path: string, name: string, data
   send<{ entry: WorkspaceEntry }>(`/v1/workspaces/${encodeURIComponent(id)}/upload`, "POST", { path, name, data });
 
 export const workspaceDownloadUrl = (id: string, path: string) =>
-  `/v1/workspaces/${encodeURIComponent(id)}/download?path=${encodeURIComponent(path)}`;
+  apiUrl(`/v1/workspaces/${encodeURIComponent(id)}/download?path=${encodeURIComponent(path)}`);
 
 export const listSessions = (limit = 30, workspaceId?: string | null, general = false) =>
   json<{ sessions: SessionInfo[] }>(
@@ -267,7 +269,7 @@ export async function resumeThread(
   provider?: string | null,
   workspaceId: string | null = null,
 ): Promise<void> {
-  const res = await fetch(`/v1/threads/${encodeURIComponent(threadId)}/resume`, authHeaders({
+  const res = await fetch(apiUrl(`/v1/threads/${encodeURIComponent(threadId)}/resume`), authHeaders({
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -287,7 +289,7 @@ export const cancelRun = (threadId: string) =>
   json<{ cancelled: boolean; reason?: string }>(`/v1/threads/${encodeURIComponent(threadId)}/cancel`, { method: "POST" });
 
 export const fileUrl = (threadId: string, path: string) =>
-  `/v1/threads/${encodeURIComponent(threadId)}/files/${path.replace(/^\//, "")}`;
+  apiUrl(`/v1/threads/${encodeURIComponent(threadId)}/files/${path.replace(/^\//, "")}`);
 
 export type MemoryInfo = {
   namespace: string;
@@ -314,7 +316,7 @@ export const loadToolRegistry = (threadId?: string | null, workspaceId?: string 
 };
 
 /** 첨부 -> RunRequest.attachments 규격 (이미지는 base64, 텍스트는 UTF-8 원문). */
-export type ChaiAttachment = { name: string; mime: string; data: string };
+export type AgentAttachment = { name: string; mime: string; data: string };
 
 /** Host와 같은 상한 (FIX-02). Desktop 네이티브 경로와 브라우저 경로가 동일 계약을 쓴다. */
 export const MAX_ATTACHMENTS = 10;
@@ -365,7 +367,7 @@ function base64Of(bytes: Uint8Array): string {
 }
 
 /** 첨부를 읽기 전에 mime을 확장자 기준으로 확정한다 — 브라우저의 빈 type/오분류를 그대로 믿지 않는다. */
-export async function readAttachment(file: File): Promise<ChaiAttachment> {
+export async function readAttachment(file: File): Promise<AgentAttachment> {
   const ext = extOf(file.name);
   const declared = file.type.toLowerCase().split(";")[0].trim();
   const imageMime = IMAGE_MIME_BY_EXT[ext];

@@ -35,8 +35,6 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - name: Lineage audit (upstream blobs + patch reproducibility)
-        run: python scripts/sync-upstream/lineage.py verify
       - uses: actions/setup-node@v4
         if: hashFiles('apps/web/package-lock.json') != ''
         with:

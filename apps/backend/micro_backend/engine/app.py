@@ -30,13 +30,14 @@
   GET   /v1/memory/search?q=            임베딩 유사도 검색
   POST  /v1/embeddings                  임베딩 probe (texts -> vectors)
 
-기동: python -m chai_host  (또는 uvicorn chai_host.app:app --port 8787)
+기동: python -m micro_backend.engine  (또는 uvicorn micro_backend.engine.app:app --port 8787)
 """
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hmac
 import json
 import logging
@@ -65,8 +66,7 @@ from .config import (MEMORY_NAMESPACE, MEMORY_ROUTE, REPO_ROOT, SKILLS_NAMESPACE
                      provider_names, store_key_for_route, workspace_memory_namespace, workspace_memory_sources)
 from .embeddings import EmbeddingError
 from .events import _interrupt_payload, format_sse, history_of, stream_run
-from .mcp import load_mcp_tools_status
-from .mcp_scope import McpScopeError, policy_of, schema_hash
+from .mcp_scope import McpScopeError, schema_hash
 from .workspaces import WorkspaceError
 
 log = logging.getLogger("chai.host.app")
@@ -107,7 +107,7 @@ class RunRequest(BaseModel):
     workspace_id: str | None = None
     attachments: list[Attachment] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
     # 세션 단위 추론 제어. None이면 세션에 저장된 값을 쓰고, 없으면 provider 기본값이다.
-    reasoning: str | None = Field(default=None, pattern="^(default|low|medium|high)$")
+    reasoning: str | None = Field(default=None, pattern="^(default|off|low|medium|high)$")
     # Deep Agents SkillsMiddleware의 pinned_skills: 이름으로 SKILL.md 본문 확정 주입 (R04 네이티브 경로)
     pinned_skills: list[str] = Field(default_factory=list, max_length=8)
 
@@ -220,9 +220,22 @@ async def lifespan(app: FastAPI):
     start_parent_watchdog(os.environ.get("CHAI_PRODUCT", ""))
     log.info("host started: active=%s providers=%s gated=%s", runtime.settings.provider,
              ",".join(sorted(runtime.settings.providers)), sorted(runtime.settings.interrupt_tools))
+    # [CDEPilot0002 patch MA-P06] first MCP probe in the background, so status/tools exist before any chat.
+    probe_task = None
+    if runtime.settings.mcp_servers:
+        async def first_probe() -> None:
+            try:
+                await runtime.probe_mcp()
+            except Exception as exc:  # noqa: BLE001 - probe failure is reported in /v1/mcp, never fatal
+                log.warning("initial MCP probe failed: %s: %s", type(exc).__name__, str(exc)[:200])
+        probe_task = asyncio.create_task(first_probe())
     try:
         yield
     finally:
+        if probe_task is not None and not probe_task.done():
+            probe_task.cancel()
+            with contextlib.suppress(BaseException):
+                await probe_task
         for handle in list(app.state.runs.values()):
             handle.cancel()
         await runtime.shutdown()
@@ -626,7 +639,14 @@ def create_app() -> FastAPI:
                 "tools": sorted(catalog) if thread_id else app.state.runtime.mcp_tool_names,
                 "catalog": catalog, "status": app.state.runtime.mcp_status,
                 "conflicts": app.state.runtime.mcp_conflicts,
-                "interrupt": settings.mcp_interrupt or None}
+                "interrupt": settings.mcp_interrupt or None,
+                # [MA-P06] management catalogue (probe, no chat needed) vs agent catalogue (tools/status above,
+                # bound at the last assembly). agent_allowed per tool shows the profile allowlist difference.
+                "probe": {**app.state.runtime.mcp_probe_meta,
+                          "stale": app.state.runtime.mcp_probe_meta.get("registry_sig")
+                          not in (None, app.state.runtime.mcp_registry_sig()),
+                          "servers": app.state.runtime.mcp_probe},
+                "allowlist": settings.tool_allowlist}
 
     mutation_lock = asyncio.Lock()
 
@@ -730,13 +750,26 @@ def create_app() -> FastAPI:
                 "applied": "next-run"}
 
     @app.post("/v1/mcp/refresh")
-    async def mcp_refresh():
-        """도구 카탈로그 갱신 — 실행 중 그래프 계약은 그대로 두고 다음 run 경계에서 다시 조립한다."""
+    async def mcp_refresh(probe: bool = True):
+        """도구 카탈로그 갱신 — 실행 중 그래프 계약은 그대로 두고 다음 run 경계에서 다시 조립한다.
+
+        [MA-P06] 이제 실제 연결 확인(initialize + tools/list)도 함께 수행해 결과를 돌려준다(probe=false로 끌 수 있다).
+        """
         async with mutation_lock:
             running = len(app.state.runs)
             app.state.runtime.invalidate_agents()
-        return {"refreshed": True, "applied": "next-run", "running_unchanged": running,
-                "servers": sorted(settings.mcp_servers or {})}
+        out = {"refreshed": True, "applied": "next-run", "running_unchanged": running,
+               "servers": sorted(settings.mcp_servers or {})}
+        if probe:
+            out["probe"] = await app.state.runtime.probe_mcp()
+        return out
+
+    @app.post("/v1/mcp/probe")
+    async def mcp_probe(workspace_id: str | None = None, thread_id: str | None = None):
+        """[MA-P06] 채팅·LLM·API Key 없이 MCP 서버 연결과 도구 목록(입출력 Schema)을 확인한다. 실행 중 그래프는 그대로 둔다."""
+        workspace_id = await scoped_workspace(workspace_id, thread_id)
+        await app.state.runtime.probe_mcp(workspace_id, thread_id)
+        return await mcp_state(workspace_id, thread_id)
 
     @app.get("/v1/sessions")
     async def list_sessions(limit: int = 50, workspace_id: str | None = None, include_unbound: bool = False,
@@ -962,7 +995,8 @@ def create_app() -> FastAPI:
         async def pump():
             try:
                 async for event in stream_run(graph, inputs=inputs, profile=profile, thread_id=thread_id,
-                                              run_id=run_id, secrets=secrets(), on_approval=record_approval):
+                                              run_id=run_id, secrets=secrets(), on_approval=record_approval,
+                                              recursion_limit=settings.max_steps):  # [MA-P03]
                     await handle.queue.put(event)
                     if event["type"] == "run.end" and label == "run":
                         await app.state.runtime.sessions.increment(thread_id)
@@ -1053,12 +1087,9 @@ def create_app() -> FastAPI:
                 if looks_mcp:
                     candidates.append(tool)
             if candidates:
-                live_tools, live_status = await load_mcp_tools_status(
-                    plan["effective"], tool_name_prefix=settings.mcp_tool_prefix)
-                current = {name: {"server": server,
-                                   "schema_hash": schema_hash(info.get("schemas", {}).get(name)),
-                                   "approval": bool(policy_of(plan["effective"].get(server, {})).get("approval"))}
-                            for server, info in live_status.items() for name in info.get("tools", [])}
+                # [MA-P09] same session as the run, and the same approval rule that raised the card
+                live_tools, live_status = await app.state.runtime.load_mcp(plan["effective"], thread_id)
+                current = app.state.runtime.mcp_catalog(plan["effective"], live_tools, live_status)
                 stale = []
                 for tool in candidates:
                     name = tool.get("name") or ""

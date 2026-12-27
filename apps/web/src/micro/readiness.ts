@@ -15,7 +15,7 @@
  */
 
 import { apiUrl } from "./basePath";
-import { backendInfo, DesktopIpcError, isDesktop } from "../chai/desktop";
+import { backendInfo, DesktopIpcError, isDesktop } from "../engine/desktop";
 
 export type ReadinessState =
   | "SHELL_INITIALIZING"

@@ -1,8 +1,8 @@
 """What goes on the wire must be what strict OpenAI-compatible servers (DTA, AI Gateway) accept."""
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from chai_host.config import ProviderProfile
-from chai_host.model import build_chat_model
+from micro_backend.engine.config import ProviderProfile
+from micro_backend.engine.model import build_chat_model
 
 IMAGE = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}
 

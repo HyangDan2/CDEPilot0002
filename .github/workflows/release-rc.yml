@@ -51,9 +51,6 @@ jobs:
       - name: Rust toolchain (preinstalled rustup)
         shell: bash
         run: rustup toolchain install stable --profile minimal && rustup default stable && cargo --version
-      - name: Lineage audit
-        shell: bash
-        run: python scripts/sync-upstream/lineage.py verify
       - name: Web build
         shell: bash
         run: npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build

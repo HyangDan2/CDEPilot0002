@@ -1,8 +1,8 @@
-"""`python -m chai_host` 기동점.
+"""`python -m micro_backend.engine` 기동점.
 
-  cd apps/host && ../../.venv/bin/python -m chai_host
+  python -m micro_backend.engine
 또는
-  ../../.venv/bin/uvicorn chai_host.app:app --app-dir apps/host --port 8787
+  uvicorn micro_backend.engine.app:app --port 8787
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ def main() -> None:
     from .config import load_settings
 
     settings = load_settings()
-    uvicorn.run("chai_host.app:app", host=settings.host, port=settings.port, reload=False)
+    uvicorn.run("micro_backend.engine.app:app", host=settings.host, port=settings.port, reload=False)
 
 
 if __name__ == "__main__":

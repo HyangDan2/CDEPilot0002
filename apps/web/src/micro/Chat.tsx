@@ -1,6 +1,6 @@
 /**
  * Compact chat surface (Micro Agent). Messages, one-line tool rows, inline approvals and composer.
- * All run/stream/approval/cancel logic lives in the vendored CHAI adapter (../chai/adapter.ts);
+ * All run/stream/approval/cancel logic lives in the internalized engine adapter (../engine/adapter.ts);
  * this file only renders the assistant-ui primitives it drives.
  */
 import {
@@ -15,9 +15,9 @@ import { AlertTriangle, ChevronRight, Copy, Paperclip, Square, ArrowUp, X } from
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import remarkGfm from "remark-gfm";
 
-import { approvalStore, DECISION_LABELS } from "../chai/approvals";
-import type { RunObservation } from "../chai/adapter";
-import type { ChaiAttachment } from "../chai/client";
+import { approvalStore, DECISION_LABELS } from "../engine/approvals";
+import type { RunObservation } from "../engine/adapter";
+import type { AgentAttachment } from "../engine/client";
 import { t } from "./i18n";
 
 const REMARK = [remarkGfm];
@@ -244,7 +244,7 @@ export function Chat(props: {
   welcome: string;
   suggestions: string[];
   canAttach: boolean;
-  attachments: ChaiAttachment[];
+  attachments: AgentAttachment[];
   onAttach: (files: FileList | null) => void;
   onRemoveAttachment: (name: string) => void;
   reasoning: string;

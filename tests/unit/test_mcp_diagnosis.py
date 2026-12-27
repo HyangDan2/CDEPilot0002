@@ -14,8 +14,8 @@ from types import SimpleNamespace
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "packages" / "common-engine"))
-from chai_host import mcp  # noqa: E402
+sys.path.insert(0, str(ROOT / "apps" / "backend"))
+from micro_backend.engine import mcp  # noqa: E402
 
 FATAL_SERVER = "import sys; sys.stderr.write('Fatal: INVALID_ARTIFACT_HASH\\n'); sys.exit(78)"
 QUIET_SERVER = "import sys, time; sys.stderr.write('ready\\n'); sys.stderr.flush(); time.sleep(60)"

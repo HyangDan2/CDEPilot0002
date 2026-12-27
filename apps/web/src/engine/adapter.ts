@@ -1,12 +1,12 @@
 /**
- * assistant-ui ChatModelAdapter <-> CHAI Host SSE 7종 매핑.
+ * assistant-ui ChatModelAdapter <-> Micro Agent Engine SSE 7종 매핑.
  * 백엔드가 LangGraph 상태를 SQLite checkpointer에 유지하므로 프런트는 message + thread_id만 보낸다.
  */
 
 import type { ChatModelAdapter, ThreadAssistantMessagePart, MessageStatus, ThreadMessage } from "@assistant-ui/react";
 
 import { approvalStore, type ApprovalInfo, type ApprovalTool, type Decision } from "./approvals";
-import { cancelRun, type ChaiAttachment } from "./client";
+import { cancelRun, type AgentAttachment } from "./client";
 import { recordIpcDiagnostic } from "./ipcDiagnostics";
 import { streamSSE, type ChaiEvent, type Usage } from "./sse";
 
@@ -47,12 +47,12 @@ export type RunObservation = {
   eventCounts: Record<string, number>;
 };
 
-export type ChaiAdapterOptions = {
+export type AgentAdapterOptions = {
   getThreadId: () => string;
   getProvider: () => string | undefined;
   /** 세션 생성 시 바인딩할 워크스페이스. 이미 바인딩된 스레드면 백엔드가 그 바인딩을 유지한다. */
   getWorkspaceId?: () => string | null;
-  getAttachments?: () => ChaiAttachment[];
+  getAttachments?: () => AgentAttachment[];
   /** Workspace 실제 경로 참조. 파일 내용을 복사하지 않고 경로만 요청에 덧붙인다. */
   getReferences?: () => string[];
   getPinnedSkills?: () => string[];
@@ -83,7 +83,7 @@ function waitDecision(info: ApprovalInfo): Promise<Decision> {
   });
 }
 
-export function createChaiAdapter(opts: ChaiAdapterOptions): ChatModelAdapter {
+export function createAgentAdapter(opts: AgentAdapterOptions): ChatModelAdapter {
   return {
     async *run({ messages, abortSignal }) {
       const userText = lastUserText(messages);

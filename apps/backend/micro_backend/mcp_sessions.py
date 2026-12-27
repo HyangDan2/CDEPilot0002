@@ -142,7 +142,7 @@ class Held:
         self.used = time.monotonic()
 
     async def _hold(self) -> None:
-        from chai_host.mcp import client_config
+        from .engine.mcp import client_config
         from langchain_mcp_adapters.client import MultiServerMCPClient
         from langchain_mcp_adapters.tools import load_mcp_tools
 

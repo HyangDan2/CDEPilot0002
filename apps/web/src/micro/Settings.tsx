@@ -1,12 +1,12 @@
 /**
  * Settings sheet: provider (connection + generation) and Agent Profile (switch, import, export, theme).
- * Provider edits go through the vendored CHAI settings model (formFromView/envFromForm);
+ * Provider edits go through the internalized engine settings model (formFromView/envFromForm);
  * the API key is write-only and is never read back.
  */
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { isDesktop } from "../chai/desktop";
+import { isDesktop } from "../engine/desktop";
 import type { Readiness } from "./readiness";
 import {
   envFromForm,
@@ -16,7 +16,7 @@ import {
   type ProviderForm,
   type SettingsForm,
   type SettingsView,
-} from "../chai/settings";
+} from "../engine/settings";
 import {
   exportProfile,
   importProfile,

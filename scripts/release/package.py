@@ -100,7 +100,7 @@ def portable(out: Path) -> int:
     shutil.copytree(ROOT / "apps" / "web" / "dist", stage / "web")
     (stage / "portable.flag").write_text("portable\n", encoding="utf-8")
     (stage / "README.txt").write_text(README_PORTABLE.format(v=VERSION), encoding="utf-8")
-    shutil.copy2(ROOT / "upstream" / "licenses" / "CHAI-THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
+    shutil.copy2(ROOT / "docs" / "THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
     z = zip_dir(stage, out / f"MicroAgent-{VERSION}-windows-x64-portable.zip", "MicroAgent")
     print(z, z.stat().st_size)
     return 0
@@ -133,7 +133,7 @@ def macos(out: Path) -> int:
     run("codesign", "--verify", "--deep", "--strict", "--verbose=2", app)
     need = "Apple silicon (M1 or later)" if arch == "arm64" else "Intel Mac"
     (stage / "README.txt").write_text(README_MACOS.format(v=VERSION, arch=arch, need=need), encoding="utf-8")
-    shutil.copy2(ROOT / "upstream" / "licenses" / "CHAI-THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
+    shutil.copy2(ROOT / "docs" / "THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
     z = out / f"MicroAgent-{VERSION}-macos-{arch}.zip"
     z.unlink(missing_ok=True)
     run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", stage, z)
@@ -149,7 +149,7 @@ def headless(out: Path) -> int:
     shutil.rmtree(stage, ignore_errors=True)
     shutil.copytree(SIDECAR, stage)
     (stage / "README.txt").write_text(README_HEADLESS.format(v=VERSION, plat=plat), encoding="utf-8")
-    shutil.copy2(ROOT / "upstream" / "licenses" / "CHAI-THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
+    shutil.copy2(ROOT / "docs" / "THIRD-PARTY-NOTICES.md", stage / "THIRD-PARTY-NOTICES.md")
     name = f"MicroAgent-{VERSION}-{plat}-headless"
     if os.name == "nt":
         z = zip_dir(stage, out / f"{name}.zip", "micro-agent")
@@ -174,7 +174,6 @@ def manifest(assets: Path, tag: str, commit: str, evidence: list[str]) -> int:
         kind = next((k for pat, k in KIND if pat in f.name), "evidence" if f.suffix == ".json" else "other")
         entries.append({"name": f.name, "bytes": f.stat().st_size, "sha256": digest, "kind": kind})
     (assets / "CHECKSUMS.sha256").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    up = json.loads((ROOT / "upstream" / "manifest.json").read_text(encoding="utf-8"))
     ev = {}
     for e in evidence:
         p = Path(e)
@@ -190,10 +189,8 @@ def manifest(assets: Path, tag: str, commit: str, evidence: list[str]) -> int:
         "release_type": "draft-release-candidate",
         "build_commit": commit,
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "engine": up.get("selected_engine", {}),
-        "upstream_modules": [{"name": m["name"], "files": len(m["source_file_mapping"]),
-                              "patched": sum(1 for v in m["source_file_mapping"].values() if v["status"] == "patched"),
-                              "patch_file": m["patch_file"]} for m in up["imported_modules"]],
+        "engine": {"name": "micro-engine", "source_commit_sha": "internalized", "version": VERSION},
+        "upstream_modules": [],
         "contract_version": (ROOT / "packages" / "agent-contract" / "CONTRACT_VERSION").read_text().strip(),
         "assets": entries,
         "evidence": ev,

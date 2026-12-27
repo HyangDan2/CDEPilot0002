@@ -1,8 +1,8 @@
-"""Compose the product backend: Agent Profile -> engine configuration -> upstream FastAPI app + gateway.
+"""Compose the product backend: Agent Profile -> engine configuration -> FastAPI app + gateway.
 
 The gateway is a thin ASGI wrapper (adapter): it answers the product-only endpoints
 (/v1/capabilities, /v1/profile*), enforces module switches and the optional API token,
-and passes everything else to the upstream app unchanged.
+and passes everything else to the internalized engine app unchanged.
 """
 from __future__ import annotations
 
@@ -25,13 +25,6 @@ MODULE_ROUTES = [
     ("/v1/skills", "skills"),
     ("/v1/sessions", "sessions"),
 ]
-
-
-def _manifest(root: Path) -> dict:
-    for p in (root / "upstream" / "manifest.json", root / "manifest.json"):
-        if p.is_file():
-            return json.loads(p.read_text(encoding="utf-8"))
-    return {}
 
 
 def find_profile(ref: str | None, data: Path):
@@ -74,11 +67,11 @@ def _read_active(data: Path) -> str | None:
 
 def _user_values() -> dict[str, str]:
     """Non-empty values the user saved in Settings (settings.json) or an .env file; Settings wins over .env."""
-    from chai_host import config as chai_config, user_settings
+    from .engine import config as engine_config, user_settings
     from dotenv import dotenv_values
 
     out: dict[str, str] = {}
-    for f in chai_config._env_file_candidates():
+    for f in engine_config._env_file_candidates():
         if f.is_file():
             for k, v in dotenv_values(f).items():
                 if (v or "").strip():
@@ -303,11 +296,10 @@ class Gateway:
         import micro_profile as mp
         from contract import CONTRACT_VERSION
 
-        man = _manifest(self.ctx["root"]).get("selected_engine", {})
         caps = mp.capabilities()
         return {"contract_version": CONTRACT_VERSION, "product_version": __version__,
-                "engine": {"name": man.get("name", "CHAI"), "source_commit_sha": man.get("source_commit_sha", ""),
-                           "version": man.get("source_version", "")},
+                "engine": {"name": "micro-engine", "source_commit_sha": "internalized",
+                           "version": __version__},
                 "modules": caps["modules"], "mcp_transports": caps["mcp_transports"],
                 "unsupported": caps["unsupported"], "active_profile": self.profile.id,
                 "profile_modules": self.profile.modules()}
@@ -474,7 +466,7 @@ class Gateway:
 
 def build(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None):
     ctx = configure(profile_ref, data_dir, web_dir)
-    import chai_host.app as engine  # imported only after the profile env is applied
+    from .engine import app as engine  # imported only after the profile env is applied
 
     from .page_mcp import PageHub
     from .runtime import MicroRuntime
@@ -566,7 +558,7 @@ class ProfileMux:
 
 def build_multi(profile_refs: list[str], default_profile: str | None = None,
                 data_dir: str | None = None, web_dir: str | None = None):
-    """Build a shared multi-profile ASGI app without modifying upstream chai_host."""
+    """Build a shared multi-profile ASGI app over the internalized engine."""
     refs = [r.strip() for r in profile_refs if r and r.strip()]
     if not refs:
         refs = ["general"]
@@ -579,7 +571,7 @@ def build_multi(profile_refs: list[str], default_profile: str | None = None,
     base_env = dict(os.environ)
     gateways: dict[str, Gateway] = {}
     ctxs: dict[str, dict] = {}
-    import chai_host.app as engine
+    from .engine import app as engine
     from .page_mcp import PageHub
     from .runtime import MicroRuntime
 

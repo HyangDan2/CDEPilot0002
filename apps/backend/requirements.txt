@@ -1,5 +1,5 @@
 # CDEPilot0002 Micro Agent backend — pinned runtime dependencies.
-# Engine pins are identical to upstream CHAI apps/host/requirements.txt @3b0f934 (see upstream/manifest.json).
+# Core agent engine (Deep Agents / LangGraph / FastAPI / MCP SDK).
 deepagents==0.7.46
 langgraph==1.2.25
 langgraph-checkpoint-sqlite==3.1.3

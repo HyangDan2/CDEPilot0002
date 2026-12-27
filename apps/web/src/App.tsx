@@ -1,13 +1,13 @@
 /**
  * Micro Agent web shell: compact, monochrome, responsive.
  * Header (title, profile, provider state) · chat · history drawer · settings sheet.
- * Runtime per thread: useLocalRuntime + the vendored CHAI adapter, remounted by key on thread change.
+ * Runtime per thread: useLocalRuntime + the internalized engine adapter, remounted by key on thread change.
  */
 import { AssistantRuntimeProvider, useLocalRuntime, type ThreadMessageLike } from "@assistant-ui/react";
 import { Download, History, Plus, Settings as Cog, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { createChaiAdapter, type RunObservation } from "./chai/adapter";
+import { createAgentAdapter, type RunObservation } from "./engine/adapter";
 import {
   fileUrl,
   listFiles,
@@ -16,13 +16,13 @@ import {
   MAX_ATTACHMENTS,
   readAttachment,
   resumeThread,
-  type ChaiAttachment,
+  type AgentAttachment,
   type FileEntry,
   type PendingApproval,
   type SessionInfo,
-} from "./chai/client";
-import { DECISION_LABELS } from "./chai/approvals";
-import { getHealth, type Health } from "./chai/sse";
+} from "./engine/client";
+import { DECISION_LABELS } from "./engine/approvals";
+import { getHealth, type Health } from "./engine/sse";
 import { bindPage, downloadUrl, embeddingPage, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";
@@ -62,8 +62,8 @@ function SessionView(props: {
   threadId: string;
   initialMessages: ThreadMessageLike[] | null;
   profile: ActiveProfile | null;
-  attachments: ChaiAttachment[];
-  getAttachments: () => ChaiAttachment[];
+  attachments: AgentAttachment[];
+  getAttachments: () => AgentAttachment[];
   getReasoning: () => string;
   reasoning: string;
   reasoningOptions: string[];
@@ -77,7 +77,7 @@ function SessionView(props: {
 }) {
   const adapter = useMemo(
     () =>
-      createChaiAdapter({
+      createAgentAdapter({
         getThreadId: () => props.threadId,
         getProvider: () => undefined, // server default (settings); keeps one source of truth
         getWorkspaceId: () => null,
@@ -145,8 +145,8 @@ export default function App() {
   const [drawer, setDrawer] = useState(false);
   const [settings, setSettings] = useState(false);
   const [files, setFiles] = useState<FileEntry[]>([]);
-  const [attachments, setAttachments] = useState<ChaiAttachment[]>([]);
-  const attachRef = useRef<ChaiAttachment[]>([]);
+  const [attachments, setAttachments] = useState<AgentAttachment[]>([]);
+  const attachRef = useRef<AgentAttachment[]>([]);
   attachRef.current = attachments;
   const [reasoning, setReasoning] = useState<string>("default");
   const reasoningRef = useRef<string>("default");

@@ -1,7 +1,6 @@
-"""Unit tests: Agent Profile manager, tool policy, lineage (no network, no engine run)."""
+"""Unit tests: Agent Profile manager and tool policy (no network, no engine run)."""
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -9,8 +8,8 @@ import micro_profile as mp
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "packages" / "common-engine"))
-from chai_host.micro_policy import allowlisted  # noqa: E402
+sys.path.insert(0, str(ROOT / "apps" / "backend"))
+from micro_backend.engine.micro_policy import allowlisted  # noqa: E402
 
 BASE = "schema: micro-agent-profile/v1\nid: t1\nname: T\n"
 
@@ -105,12 +104,6 @@ def test_import_rejects_traversal(tmp_path):
     assert not (tmp_path.parent / "evil.txt").exists()
 
 
-def test_lineage_verify_passes():
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/sync-upstream/lineage.py"), "verify"],
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
-
-
 # --- Phase 03 branding / locale (contract 1.1.0) and QA-18 contract compatibility -----------------------
 def write_profile(tmp_path, ui: str, files: dict | None = None) -> Path:
     d = tmp_path / "brand"
@@ -163,7 +156,7 @@ def test_attachments_without_artifacts_allow_only_read_file(tmp_path):
 
 
 def test_reasoning_requires_explicit_model_and_rejects_wildcard(tmp_path, monkeypatch):
-    from chai_host import config as chai_config
+    from micro_backend.engine import config as engine_config
 
     # Office profile does not emit wildcard reasoning env vars; AI Gateway owns flow control.
     p = mp.load(ROOT / "profiles" / "office")
@@ -187,15 +180,15 @@ def test_reasoning_requires_explicit_model_and_rejects_wildcard(tmp_path, monkey
     monkeypatch.setenv("CHAI_REASONING_DELIVERY", "effort")
     monkeypatch.setenv("CHAI_REASONING_MODES", "default,off,low,medium,high")
     monkeypatch.setenv("CHAI_REASONING_MODELS", "*")
-    cap = chai_config._reasoning("gateway", "openai", "any-runtime-model-id")
+    cap = engine_config._reasoning("gateway", "openai", "any-runtime-model-id")
     assert cap["supported"] is False
 
     # Explicit concrete model ID enables reasoning control (including 'off').
     monkeypatch.setenv("GATEWAY_REASONING_MODELS", "explicit-model-v1")
     monkeypatch.setenv("CHAI_REASONING_DEFAULT", "off")
-    cap_unlisted = chai_config._reasoning("gateway", "openai", "other-model")
+    cap_unlisted = engine_config._reasoning("gateway", "openai", "other-model")
     assert cap_unlisted["supported"] is False
-    cap_listed = chai_config._reasoning("gateway", "openai", "explicit-model-v1")
+    cap_listed = engine_config._reasoning("gateway", "openai", "explicit-model-v1")
     assert cap_listed["supported"] is True
     assert cap_listed["delivery"] == "effort"
     assert cap_listed["options"] == ["default", "off", "low", "medium", "high"]

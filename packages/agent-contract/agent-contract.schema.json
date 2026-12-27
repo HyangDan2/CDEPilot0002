@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/HyangDan2/CDEPilot0002/packages/agent-contract/agent-contract.schema.json",
   "title": "Micro Agent common contract v1 (SSoT)",
-  "description": "Single source of truth for UI <-> backend data. Shapes follow the selected upstream engine (CHAI chai_host @3b0f934) wire format; the mock backend (tests) and the real backend must both validate against this file.",
+  "description": "Single source of truth for UI <-> backend data. Shapes define the Micro Agent engine wire format; the mock backend (tests) and the real backend must both validate against this file.",
   "$defs": {
     "Id": {"type": "string", "minLength": 1, "maxLength": 128},
     "TextPart": {"type": "object", "required": ["type", "text"],

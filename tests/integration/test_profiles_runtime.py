@@ -235,7 +235,7 @@ _PROBE = """
 import json, sys
 from micro_backend.app import configure
 configure("general", sys.argv[1])
-from chai_host.config import load_settings
+from micro_backend.engine.config import load_settings
 s = load_settings()
 p = s.providers.get("nvidia")
 print(json.dumps({"active": s.provider, "ready": bool(p and p.ready), "model": p.model if p else None,

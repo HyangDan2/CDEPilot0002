@@ -2,7 +2,7 @@
 
 Reads ``profile.yaml`` (schema ``micro-agent-profile/v1`` in packages/agent-contract), checks it
 against what the runtime supports, and compiles it into the engine's own configuration
-(environment variables understood by upstream chai_host + patches MA-P01..P05).
+(environment variables understood by the internalized ``micro_backend.engine``).
 It never runs an agent and never stores secrets.
 """
 from __future__ import annotations
