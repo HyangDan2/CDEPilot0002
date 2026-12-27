@@ -301,7 +301,7 @@ index 9f2e1f5520c35b164212b31c240bcf249defdf94..07f46c0eb5f35a4548a648695db409bf
                  for tool in candidates:
                      name = tool.get("name") or ""
 diff --git a/config.py b/config.py
-index 003c556086048a4722b1b47e29addda180725f7a..843ffb664dd09244b91df8999b2772e6f30cbd69 100644
+index 003c556086048a4722b1b47e29addda180725f7a..44b0e169819fda2c01be391f6d83152aa6320a06 100644
 --- a/config.py
 +++ b/config.py
 @@ -234,6 +234,10 @@ class Settings:
@@ -324,15 +324,6 @@ index 003c556086048a4722b1b47e29addda180725f7a..843ffb664dd09244b91df8999b2772e6
  REASONING_DELIVERIES = ("effort", "thinking")
  
  
-@@ -299,7 +303,7 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
-     if kind != "openai":
-         return {**base, "reason": ("이 모델/Provider는 세션 추론 제어를 지원하지 않습니다 "
-                                    f"({name}/{kind}, model={model or '-'}).")}
--    if not model or not models or model not in models:
-+    if not model or not models or (model not in models and "*" not in models):
-         return {**base, "reason": ("현재 모델의 추론 제어 지원 계약이 선언되지 않았습니다 "
-                                    f"({name}, model={model or '-'}). 공식 문서에서 지원을 확인한 뒤 "
-                                    f"{upper}_REASONING_MODELS에 모델 id를, "
 @@ -320,7 +324,10 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
          if len(ordered) == 1:
              return {**base, "reason": (f"{upper}_REASONING_MODES에 default 외 지원 수준이 없습니다 "

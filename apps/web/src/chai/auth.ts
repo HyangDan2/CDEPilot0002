@@ -25,12 +25,26 @@ export function setToken(token: string): void {
   }
 };
 
-/** init에 Authorization 헤더를 얹는다. 토큰이 없으면 init을 그대로 돌려준다. */
+export function requestedProfile(): string {
+  try {
+    const hash = typeof location !== "undefined" ? location.hash.slice(1) : "";
+    const fromHash = new URLSearchParams(hash).get("profile")?.trim();
+    if (fromHash) return fromHash;
+    const search = typeof location !== "undefined" ? location.search : "";
+    return new URLSearchParams(search).get("profile")?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** init에 Authorization 및 X-Micro-Profile 헤더를 얹는다. */
 export function authHeaders(init?: RequestInit): RequestInit {
   const token = getToken();
-  if (!token) return init ?? {};
+  const profile = requestedProfile();
+  if (!token && !profile) return init ?? {};
   const headers = new Headers(init?.headers);
-  headers.set("authorization", `Bearer ${token}`);
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  if (profile && !headers.has("x-micro-profile")) headers.set("x-micro-profile", profile);
   return { ...init, headers };
 }
 

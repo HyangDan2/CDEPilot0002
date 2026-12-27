@@ -1,5 +1,13 @@
 # Office Agent: works on the document open in an HD2Lab Office page (PKPilot0026) and only while that page is open.
 # The page is the MCP server and owns the tools. Provider and model come from Settings or the environment.
+#
+# Supported LLM connection modes:
+# 1. AI Gateway 연결 모드 (provider: gateway, UDS `/run/hd2lab-ai-gateway/api.sock` or `/v1`):
+#    - AI Gateway server owns flow control: model routing, thinking/reasoning policy, fallback,
+#      and context/output token budgets (dynamically synced from `GET /v1/models` at startup).
+# 2. 직접 엔드포인트 연결 모드 (`nvidia`, `openai`, custom OpenAI-compatible):
+#    - Client configures Base URL, Model, API Key, generation limits, and explicit model-specific
+#      reasoning contracts (`{P}_REASONING_MODELS` with exact model IDs — never wildcard `*`).
 schema: micro-agent-profile/v1
 id: office
 name: Office Agent
@@ -22,12 +30,8 @@ mcp:
       transport: page
 limits:
   max_steps: 40
-  max_tokens: 16384        # supports complex multi-table/multi-doc edits under 128K/32K gateway route
+  max_tokens: 32768        # matches 128K/32K gateway route upper bound; synced dynamically via GET /v1/models
   request_timeout_s: 180
-reasoning:
-  delivery: effort
-  modes: [default, "off", low, medium, high]
-  default: default
 security:
   shell: false
   filesystem: none

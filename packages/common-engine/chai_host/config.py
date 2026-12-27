@@ -303,7 +303,7 @@ def _reasoning(name: str, kind: str, model: str) -> dict:
     if kind != "openai":
         return {**base, "reason": ("이 모델/Provider는 세션 추론 제어를 지원하지 않습니다 "
                                    f"({name}/{kind}, model={model or '-'}).")}
-    if not model or not models or (model not in models and "*" not in models):
+    if not model or not models or model not in models:
         return {**base, "reason": ("현재 모델의 추론 제어 지원 계약이 선언되지 않았습니다 "
                                    f"({name}, model={model or '-'}). 공식 문서에서 지원을 확인한 뒤 "
                                    f"{upper}_REASONING_MODELS에 모델 id를, "

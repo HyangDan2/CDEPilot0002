@@ -139,6 +139,9 @@ def check_supported(profile: Profile) -> list[str]:
     for pat in (d.get("tools") or {}).get("allow") or []:
         if pat.lstrip("!") in ALWAYS_DENIED and not pat.startswith("!"):
             out.append(f"tool '{pat}' is not supported by this runtime (shell disabled)")
+    for m in (d.get("reasoning") or {}).get("models") or []:
+        if str(m).strip() == "*":
+            out.append("reasoning.models must list concrete model IDs (wildcard '*' is not allowed)")
     return out
 
 
@@ -285,13 +288,14 @@ def to_env(profile: Profile, data_dir: str | Path, environ: dict | None = None,
     if reasoning:
         delivery = str(reasoning.get("delivery") or "").strip().lower()
         modes = [str(m).strip().lower() for m in (reasoning.get("modes") or []) if str(m).strip()]
+        models = [str(m).strip() for m in (reasoning.get("models") or []) if str(m).strip() and str(m).strip() != "*"]
         if delivery and modes:
             if not environ.get("CHAI_REASONING_DELIVERY"):
                 env["CHAI_REASONING_DELIVERY"] = delivery
             if not environ.get("CHAI_REASONING_MODES"):
                 env["CHAI_REASONING_MODES"] = ",".join(modes)
-            if not environ.get("CHAI_REASONING_MODELS"):
-                env["CHAI_REASONING_MODELS"] = "*"
+            if models and not environ.get("CHAI_REASONING_MODELS"):
+                env["CHAI_REASONING_MODELS"] = ",".join(models)
             default_mode = str(reasoning.get("default") or "").strip().lower()
             if default_mode and not environ.get("CHAI_REASONING_DEFAULT"):
                 env["CHAI_REASONING_DEFAULT"] = default_mode

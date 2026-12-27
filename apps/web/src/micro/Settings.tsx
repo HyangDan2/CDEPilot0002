@@ -140,6 +140,19 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
           ))}
         </select>
       </label>
+      <div
+        className={`mode-banner ${form.active === "gateway" ? "mode-banner--gateway" : "mode-banner--direct"}`}
+        data-testid="connection-mode-banner"
+      >
+        <strong className="mode-banner__title">
+          {form.active === "gateway" ? t("AI Gateway 연결 (서버 플로우 컨트롤)") : t("직접 엔드포인트 연결")}
+        </strong>
+        <span className="mode-banner__desc">
+          {form.active === "gateway"
+            ? t("모델 라우팅, 추론(Thinking/Reasoning) 정책, Fallback 및 토큰 한도는 AI Gateway 서버에서 중앙 제어됩니다.")
+            : t("지정된 Base URL·Model·API Key로 직접 호출하며, 생성·추론 파라미터를 이 에이전트에서 직접 제어합니다.")}
+        </span>
+      </div>
       <p className="status-line">
         <span className={status?.ready ? "dot dot--on" : "dot"} aria-hidden />
         {status?.ready ? t("연결 준비됨") : t("API 키 또는 주소가 필요합니다")} · {t("키")} {status?.api_key === "set" ? t("저장됨") : t("없음")}

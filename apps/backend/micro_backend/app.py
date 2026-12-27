@@ -191,6 +191,64 @@ def _check_bundled_mcpilot(home: str, bundled: dict, profile) -> None:
             "and check whether antivirus quarantined files")
 
 
+def _sync_gateway_limits(env: dict[str, str]) -> None:
+    """Sync context/output token budgets from AI Gateway `GET /v1/models` when gateway mode is active.
+
+    Best-effort only: any socket/network/timeout error is logged at debug level and startup continues safely.
+    """
+    active = (os.environ.get("CHAI_PROVIDER") or env.get("CHAI_PROVIDER") or "").strip().lower()
+    if active and active != "gateway":
+        return
+    uds_path = (
+        os.environ.get("GATEWAY_SOCKET")
+        or os.environ.get("AI_GATEWAY_SOCKET")
+        or env.get("GATEWAY_SOCKET")
+        or ""
+    ).strip()
+    base_url = (os.environ.get("GATEWAY_BASE_URL") or env.get("GATEWAY_BASE_URL") or "").strip().rstrip("/")
+    model = (os.environ.get("GATEWAY_MODEL") or env.get("GATEWAY_MODEL") or "").strip()
+    if not model or not (base_url or uds_path):
+        return
+
+    if base_url:
+        models_url = f"{base_url}/models" if base_url.endswith("/v1") else f"{base_url}/v1/models"
+    else:
+        models_url = "http://localhost/v1/models"
+    api_key = (os.environ.get("GATEWAY_API_KEY") or env.get("GATEWAY_API_KEY") or "").strip()
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+    try:
+        import httpx
+
+        client_kwargs: dict = {"timeout": 2.0}
+        if uds_path:
+            client_kwargs["transport"] = httpx.HTTPTransport(uds=uds_path)
+        with httpx.Client(**client_kwargs) as client:
+            resp = client.get(models_url, headers=headers)
+            resp.raise_for_status()
+            payload = resp.json()
+    except Exception as exc:  # noqa: BLE001 - best-effort sync; offline/test boot falls back safely
+        log.debug("gateway /v1/models sync skipped: %s", exc)
+        return
+
+    entries = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(entries, list):
+        return
+    match = next((e for e in entries if isinstance(e, dict) and e.get("id") == model), None)
+    if not match:
+        return
+
+    ctx_len = match.get("context_length")
+    if isinstance(ctx_len, int) and not isinstance(ctx_len, bool) and ctx_len > 0:
+        if not os.environ.get("GATEWAY_CONTEXT_TOKENS", "").strip():
+            os.environ["GATEWAY_CONTEXT_TOKENS"] = str(ctx_len)
+            env["GATEWAY_CONTEXT_TOKENS"] = str(ctx_len)
+    max_out = match.get("max_output_tokens")
+    if isinstance(max_out, int) and not isinstance(max_out, bool) and max_out > 0:
+        os.environ["CHAI_MAX_TOKENS"] = str(max_out)
+        env["CHAI_MAX_TOKENS"] = str(max_out)
+
+
 def configure(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None) -> dict:
     """Apply the active profile to the process environment before the engine is imported."""
     root = paths.ensure_import_paths()
@@ -209,6 +267,7 @@ def configure(profile_ref: str | None = None, data_dir: str | None = None, web_d
     env = mp.to_env(profile, data, subst=subst)
     for key in _overridden_provider_defaults(profile, env, user):
         env.pop(key)
+    _sync_gateway_limits(env)
     os.environ.update(env)
     if web_dir is not None:
         os.environ["CHAI_WEB_DIR"] = web_dir
@@ -283,6 +342,25 @@ class Gateway:
             return {**scope, "path": stripped, "root_path": root_path}
         return scope
 
+    def _sso_actor(self, scope) -> dict[str, str]:
+        user = role = account_role = ""
+        for k, v in scope.get("headers") or []:
+            kl = k.lower()
+            if kl == b"x-hd2lab-user":
+                user = v.decode(errors="ignore").strip()
+            elif kl == b"x-hd2lab-role":
+                role = v.decode(errors="ignore").strip().lower()
+            elif kl == b"x-hd2lab-account-role":
+                account_role = v.decode(errors="ignore").strip().lower()
+        return {"user": user, "role": role, "accountRole": account_role}
+
+    def _role_allowed(self, actor: dict[str, str]) -> bool:
+        sec = self.profile.data.get("security") or {}
+        allowed = [str(r).strip().lower() for r in (sec.get("allowed_roles") or []) if str(r).strip()]
+        if not allowed:
+            return True
+        return bool(actor["user"]) and (actor["role"] in allowed or actor["accountRole"] in allowed)
+
     # ------------------------------------------------------------------ ASGI
     async def __call__(self, scope, receive, send):
         if scope["type"] == "websocket":
@@ -301,6 +379,18 @@ class Gateway:
         if path.startswith("/v1/") and not self._authorized(scope):
             return await self._send(send, 401, {"detail": "missing or invalid API token"},
                                     headers=[(b"www-authenticate", b"Bearer")])
+        actor = self._sso_actor(scope)
+        if path.startswith("/v1/") and not self._role_allowed(actor):
+            return await self._send(send, 403, {"detail": "insufficient role for this profile", "profile": self.profile.id})
+        from .mcp_sessions import SSO_ACTOR
+
+        actor_tok = SSO_ACTOR.set(actor if actor["user"] else None)
+        try:
+            return await self._dispatch_http(scope, receive, send, path, method)
+        finally:
+            SSO_ACTOR.reset(actor_tok)
+
+    async def _dispatch_http(self, scope, receive, send, path: str, method: str):
         mods = self.profile.modules()
         sec = self.profile.data.get("security") or {}
 
@@ -394,3 +484,129 @@ def build(profile_ref: str | None = None, data_dir: str | None = None, web_dir: 
     # the engine's lifespan looks this name up when it starts
     engine.HostRuntime = lambda settings: MicroRuntime(settings, hub, save_conversations=save)
     return Gateway(engine.create_app(), ctx=ctx), ctx
+
+
+class ProfileMux:
+    """ASGI multiplexer serving multiple isolated Agent Profiles in one shared process."""
+
+    def __init__(self, gateways: dict[str, Gateway], default_profile: str):
+        self.gateways = gateways
+        self.default_profile = default_profile
+
+    def _pick_profile(self, scope: dict) -> str:
+        from urllib.parse import parse_qs
+
+        for k, v in scope.get("headers") or []:
+            if k.lower() == b"x-micro-profile":
+                cand = v.decode(errors="ignore").strip()
+                if cand:
+                    return cand
+        qs = parse_qs((scope.get("query_string") or b"").decode(errors="ignore"))
+        q_prof = (qs.get("profile") or [""])[0].strip()
+        if q_prof:
+            return q_prof
+        return self.default_profile
+
+    async def _run_lifespan(self, scope, receive, send):
+        import asyncio
+
+        in_queues = {pid: asyncio.Queue() for pid in self.gateways}
+        started_events = {pid: asyncio.Event() for pid in self.gateways}
+        shutdown_events = {pid: asyncio.Event() for pid in self.gateways}
+        errors: list[str] = []
+
+        async def _sub_send(pid: str, msg: dict):
+            mtype = msg.get("type")
+            if mtype == "lifespan.startup.complete":
+                started_events[pid].set()
+            elif mtype == "lifespan.startup.failed":
+                errors.append(f"{pid}: {msg.get('message', 'startup failed')}")
+                started_events[pid].set()
+            elif mtype in ("lifespan.shutdown.complete", "lifespan.shutdown.failed"):
+                shutdown_events[pid].set()
+
+        tasks = [
+            asyncio.create_task(gw.inner(scope, in_queues[pid].get, lambda m, _p=pid: _sub_send(_p, m)))
+            for pid, gw in self.gateways.items()
+        ]
+        while True:
+            event = await receive()
+            etype = event.get("type")
+            if etype == "lifespan.startup":
+                for q in in_queues.values():
+                    await q.put(event)
+                await asyncio.gather(*(ev.wait() for ev in started_events.values()))
+                if errors:
+                    await send({"type": "lifespan.startup.failed", "message": "; ".join(errors)})
+                    return
+                await send({"type": "lifespan.startup.complete"})
+            elif etype == "lifespan.shutdown":
+                for q in in_queues.values():
+                    await q.put(event)
+                await asyncio.gather(*(ev.wait() for ev in shutdown_events.values()))
+                await asyncio.gather(*tasks, return_exceptions=True)
+                await send({"type": "lifespan.shutdown.complete"})
+                return
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":
+            return await self._run_lifespan(scope, receive, send)
+        pid = self._pick_profile(scope)
+        gw = self.gateways.get(pid)
+        if gw is None:
+            if scope["type"] == "websocket":
+                await receive()
+                return await send({"type": "websocket.close", "code": 1008})
+            raw = json.dumps({"detail": f"unknown profile: {pid}"}, ensure_ascii=False).encode()
+            await send({"type": "http.response.start", "status": 404,
+                        "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(raw)).encode())]})
+            return await send({"type": "http.response.body", "body": raw})
+        return await gw(scope, receive, send)
+
+
+def build_multi(profile_refs: list[str], default_profile: str | None = None,
+                data_dir: str | None = None, web_dir: str | None = None):
+    """Build a shared multi-profile ASGI app without modifying upstream chai_host."""
+    refs = [r.strip() for r in profile_refs if r and r.strip()]
+    if not refs:
+        refs = ["general"]
+    if len(refs) == 1:
+        return build(refs[0], data_dir, web_dir)
+
+    base_env = dict(os.environ)
+    base_data = paths.data_dir(data_dir)
+    gateways: dict[str, Gateway] = {}
+    ctxs: dict[str, dict] = {}
+    import chai_host.app as engine
+    from .page_mcp import PageHub
+    from .runtime import MicroRuntime
+
+    profile_runtimes: dict[int, tuple[PageHub, bool]] = {}
+
+    def _runtime_factory(settings):
+        hub, save = profile_runtimes.get(id(settings), (PageHub(), False))
+        return MicroRuntime(settings, hub, save_conversations=save)
+
+    engine.HostRuntime = _runtime_factory
+
+    try:
+        for ref in refs:
+            os.environ.clear()
+            os.environ.update(base_env)
+            ctx = configure(ref, str(base_data), web_dir)
+            pid = ctx["profile"].id
+            hub = ctx["pages"] = PageHub()
+            save = bool(ctx["profile"].modules().get("sessions", False))
+            inner = engine.create_app()
+            profile_runtimes[id(inner.state.settings)] = (hub, save)
+            gateways[pid] = Gateway(inner, ctx=ctx)
+            ctxs[pid] = ctx
+    finally:
+        os.environ.clear()
+        os.environ.update(base_env)
+
+    default_id = (default_profile or "").strip()
+    if default_id not in gateways:
+        default_id = next(iter(gateways))
+    return ProfileMux(gateways, default_id), {"profiles": list(gateways), "default": default_id,
+                                              "profile": ctxs[default_id]["profile"], "data": base_data}

@@ -8,13 +8,46 @@ A lost session is never resumed and a call whose result is unknown is never repe
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
+import math
 import time
+import uuid
 from typing import Any
 
 log = logging.getLogger("micro_backend.mcp_sessions")
+
+# Verified SSO actor bound per HTTP request by micro_backend.app.Gateway.
+SSO_ACTOR: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar("micro_sso_actor", default=None)
+
+
+def canonical_json(value: Any) -> str:
+    """RFC-8785 style deterministic JSON matching MCPilot0001 packages/core/src/canonical.ts."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+            return "null"
+        if isinstance(value, float) and value == 0.0:
+            return "0"
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list):
+        return "[" + ",".join(canonical_json(item) for item in value) + "]"
+    if isinstance(value, dict):
+        keys = sorted(str(k) for k in value.keys())
+        return "{" + ",".join(f"{json.dumps(k, ensure_ascii=False)}:{canonical_json(value[k])}" for k in keys) + "}"
+    return "null"
+
+
+def compute_arguments_hash(args: Any) -> str:
+    payload = {} if args is None else args
+    return "sha256:" + hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
 IDLE_SECONDS = 30 * 60
 CONNECT_TIMEOUT = 25.0
@@ -116,8 +149,51 @@ class Held:
         try:
             client = MultiServerMCPClient({self.name: client_config(self.cfg)})
             async with client.session(self.name) as session:
-                self.tools = await load_mcp_tools(session, server_name=self.name, tool_name_prefix=self.prefix,
-                                                  tool_interceptors=[guard(self._gone, self._on_lost, self.touch)])
+                write_raw_names: set[str] = set()
+                orig_call_tool = session.call_tool
+
+                async def _wrapped_call_tool(
+                    name: str,
+                    arguments: dict[str, Any] | None = None,
+                    read_timeout_seconds=None,
+                    progress_callback=None,
+                    *,
+                    meta: dict[str, Any] | None = None,
+                ):
+                    merged_meta = dict(meta) if isinstance(meta, dict) else {}
+                    actor = SSO_ACTOR.get()
+                    if actor and actor.get("user"):
+                        merged_meta["hd2lab.mcpilot/actor"] = dict(actor)
+                        merged_meta["hd2lab.mcpilot/subject"] = (
+                            "sha256:" + hashlib.sha256(actor["user"].encode("utf-8")).hexdigest()
+                        )
+                    if name in write_raw_names:
+                        merged_meta["hd2lab.mcpilot/approval"] = {
+                            "approvalId": f"appr_{uuid.uuid4().hex}",
+                            "argumentsHash": compute_arguments_hash(arguments or {}),
+                        }
+                    return await orig_call_tool(
+                        name,
+                        arguments,
+                        read_timeout_seconds=read_timeout_seconds,
+                        progress_callback=progress_callback,
+                        meta=merged_meta or None,
+                    )
+
+                session.call_tool = _wrapped_call_tool  # type: ignore[method-assign]
+                loaded = await load_mcp_tools(
+                    session,
+                    server_name=self.name,
+                    tool_name_prefix=False,
+                    tool_interceptors=[guard(self._gone, self._on_lost, self.touch)],
+                )
+                for tool in loaded:
+                    raw_name = tool.name
+                    if (tool.metadata or {}).get("readOnlyHint") is not True:
+                        write_raw_names.add(raw_name)
+                    if self.prefix and not tool.name.startswith(f"{self.name}_"):
+                        tool.name = f"{self.name}_{tool.name}"
+                self.tools = loaded
                 self._ready.set_result(None)
                 await self._stop.wait()
                 self._gone.set()
@@ -195,7 +271,8 @@ class SessionPool:
                     raise
                 self._held[key] = held
             held.touch()
-            return list(held.tools), status_of(held.tools)
+            gated = [t.name for t in held.tools if (t.metadata or {}).get("readOnlyHint") is not True]
+            return list(held.tools), status_of(held.tools, gated=gated)
 
     async def forget(self, thread_id: str) -> None:
         await self._close([k for k in self._held if k[0] == thread_id])

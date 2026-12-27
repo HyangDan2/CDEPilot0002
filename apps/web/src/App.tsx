@@ -257,16 +257,26 @@ export default function App() {
     return () => window.removeEventListener("hashchange", rebind);
   }, [openThread]);
 
-  // When a run settles, pick up artifacts and session titles.
+  // When a run settles, pick up artifacts/session titles and notify host frame if embedded.
   const onObservation = useCallback(
     (o: RunObservation) => {
       setObs(o);
       if (o.phase === "complete" || o.phase === "error" || o.phase === "cancelled") {
         refreshFiles(threadId);
         refreshSessions();
+        if (typeof window !== "undefined" && window.parent && window.parent !== window) {
+          try {
+            window.parent.postMessage(
+              { schema: "hd2lab.agent.v1", type: "agent:turn-end", profile: profile?.id ?? "", status: o.phase },
+              window.location.origin,
+            );
+          } catch {
+            /* ignore cross-origin parent */
+          }
+        }
       }
     },
-    [threadId, refreshFiles, refreshSessions],
+    [threadId, refreshFiles, refreshSessions, profile?.id],
   );
 
   const onAttach = async (list: FileList | null) => {
@@ -290,6 +300,16 @@ export default function App() {
   const decidePending = async (decision: string) => {
     try {
       await resumeThread(threadId, decision);
+      if (decision === "approve" && typeof window !== "undefined" && window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage(
+            { schema: "hd2lab.agent.v1", type: "agent:tool-result", profile: profile?.id ?? "", decision },
+            window.location.origin,
+          );
+        } catch {
+          /* ignore */
+        }
+      }
     } catch (e) {
       flash((e as Error).message);
     }

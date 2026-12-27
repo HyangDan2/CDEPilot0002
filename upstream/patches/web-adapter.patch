@@ -1,8 +1,38 @@
 diff --git a/auth.ts b/auth.ts
-index 16a67c8479e451d3b32dcf9b316a657db3859dcc..c7119bf981ce05750fc5a6699ec8909f6605fcc6 100644
+index 16a67c8479e451d3b32dcf9b316a657db3859dcc..433e5350193d6485f98a8aa3c7a7c7e61d45740b 100644
 --- a/auth.ts
 +++ b/auth.ts
-@@ -38,7 +38,7 @@ export function authHeaders(init?: RequestInit): RequestInit {
+@@ -25,12 +25,26 @@ export function setToken(token: string): void {
+   }
+ };
+ 
+-/** init에 Authorization 헤더를 얹는다. 토큰이 없으면 init을 그대로 돌려준다. */
++export function requestedProfile(): string {
++  try {
++    const hash = typeof location !== "undefined" ? location.hash.slice(1) : "";
++    const fromHash = new URLSearchParams(hash).get("profile")?.trim();
++    if (fromHash) return fromHash;
++    const search = typeof location !== "undefined" ? location.search : "";
++    return new URLSearchParams(search).get("profile")?.trim() ?? "";
++  } catch {
++    return "";
++  }
++}
++
++/** init에 Authorization 및 X-Micro-Profile 헤더를 얹는다. */
+ export function authHeaders(init?: RequestInit): RequestInit {
+   const token = getToken();
+-  if (!token) return init ?? {};
++  const profile = requestedProfile();
++  if (!token && !profile) return init ?? {};
+   const headers = new Headers(init?.headers);
+-  headers.set("authorization", `Bearer ${token}`);
++  if (token) headers.set("authorization", `Bearer ${token}`);
++  if (profile && !headers.has("x-micro-profile")) headers.set("x-micro-profile", profile);
+   return { ...init, headers };
+ }
+ 
+@@ -38,7 +52,7 @@ export function authHeaders(init?: RequestInit): RequestInit {
  export function promptForToken(): string | null {
    const ask = (globalThis as { prompt?: (m: string) => string | null }).prompt;
    if (typeof ask !== "function") return null;

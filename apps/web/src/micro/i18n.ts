@@ -136,6 +136,12 @@ const EN: Record<string, string> = {
   "낮음": "Low",
   "보통": "Medium",
   "높음": "High",
+  "AI Gateway 연결 (서버 플로우 컨트롤)": "AI Gateway connection (server flow control)",
+  "모델 라우팅, 추론(Thinking/Reasoning) 정책, Fallback 및 토큰 한도는 AI Gateway 서버에서 중앙 제어됩니다.":
+    "Model routing, thinking/reasoning policy, fallback, and token budgets are centrally managed by the AI Gateway server.",
+  "직접 엔드포인트 연결": "Direct endpoint connection",
+  "지정된 Base URL·Model·API Key로 직접 호출하며, 생성·추론 파라미터를 이 에이전트에서 직접 제어합니다.":
+    "Calls the configured Base URL, Model, and API Key directly; generation and reasoning parameters are controlled by this agent.",
 };
 
 const TABLES: Record<Locale, Record<string, string> | null> = { "ko-KR": null, "en-US": EN };
