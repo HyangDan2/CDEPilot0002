@@ -4,6 +4,10 @@ id: todo
 name: Todo Agent
 description: Manages HD2Todo tasks, subtasks, current-page items, and views through hd2-mcp router (chairman only).
 system_prompt_file: system.md
+provider:
+  name: hd2todo
+  base_url: http://localhost/v1
+  model: hd2todo
 modules:
   attachments: false
   artifacts: false
@@ -31,7 +35,7 @@ mcp:
         Authorization: ${HD2_MCP_AUTH_HEADER}
 limits:
   max_steps: 30
-  max_tokens: 8192
+  max_tokens: 16384
   request_timeout_s: 180
 reasoning:
   delivery: effort

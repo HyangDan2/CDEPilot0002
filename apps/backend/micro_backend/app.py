@@ -588,6 +588,9 @@ def build_multi(profile_refs: list[str], default_profile: str | None = None,
             os.environ.clear()
             os.environ.update(base_env)
             ctx = configure(ref, str(base_data), web_dir)
+            prof_prov = (ctx["profile"].data.get("provider") or {}).get("name")
+            if prof_prov:
+                os.environ["CHAI_PROVIDER"] = str(prof_prov).strip().lower()
             pid = ctx["profile"].id
             hub = ctx["pages"] = PageHub()
             save = bool(ctx["profile"].modules().get("sessions", False))
