@@ -498,9 +498,7 @@ class Gateway:
 def build(profile_ref: str | None = None, data_dir: str | None = None, web_dir: str | None = None):
     ctx = configure(profile_ref, data_dir, web_dir)
     from chai_host import app as engine  # imported only after the profile env is applied
-    from .openai_compat import install_tool_call_extra_bridge
 
-    install_tool_call_extra_bridge()
     from .page_mcp import PageHub
     from .runtime import MicroRuntime
 
@@ -604,11 +602,8 @@ def build_multi(profile_refs: list[str], default_profile: str | None = None,
     gateways: dict[str, Gateway] = {}
     ctxs: dict[str, dict] = {}
     from chai_host import app as engine
-    from .openai_compat import install_tool_call_extra_bridge
     from .page_mcp import PageHub
     from .runtime import MicroRuntime
-
-    install_tool_call_extra_bridge()
 
     try:
         for ref in refs:
