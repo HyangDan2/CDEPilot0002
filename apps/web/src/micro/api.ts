@@ -4,11 +4,12 @@
  */
 import { authHeaders, promptForToken } from "@hd2lab/chai-web/auth";
 import { apiUrl } from "./basePath";
+import { csrfFetch } from "./csrf";
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
   const url = apiUrl(path);
-  let res = await fetch(url, authHeaders(init));
-  if (res.status === 401 && promptForToken()) res = await fetch(url, authHeaders(init));
+  let res = await csrfFetch(url, authHeaders(init));
+  if (res.status === 401 && promptForToken()) res = await csrfFetch(url, authHeaders(init));
   return res;
 }
 
