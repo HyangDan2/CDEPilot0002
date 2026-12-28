@@ -35,6 +35,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+html, body, #root, .shell { max-width: 100%; overflow-x: hidden; overscroll-behavior: contain; touch-action: manipulation; }
 body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -97,8 +98,8 @@ a { color: inherit; }
 }
 
 .main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.thread__viewport { flex: 1; overflow-y: auto; padding: var(--pad); display: flex; flex-direction: column; gap: 12px; }
+.thread { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overscroll-behavior: contain; }
+.thread__viewport { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--pad); display: flex; flex-direction: column; gap: 12px; }
 .empty { margin: auto; text-align: center; max-width: 520px; padding: 24px 8px; }
 .empty h2 { font-size: 18px; margin: 0 0 6px; }
 .empty p { color: var(--fg-2); margin: 0 0 14px; white-space: pre-line; }
@@ -244,6 +245,25 @@ label.icon-btn { cursor: pointer; }
   .grid2 { grid-template-columns: 1fr; }
   .sheet__panel { width: 100%; }
 }
+.dock, .approvals, .composer, .composer__row, .msg, .msg__bubble, .msg--assistant .md, .tool { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.msg__bubble, .msg--assistant .md { overflow-wrap: anywhere; word-break: break-word; }
+
+.approval { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.approval__text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+
+@media (max-width: 640px), (pointer: coarse) {
+  .composer__input, .composer__select, .field input, .field select, textarea, input, select { font-size: 16px; }
+  .composer__select { height: auto; padding: 4px 10px; }
+}
+
+@media (max-width: 640px) {
+  .approval { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  .approval__args { white-space: normal; overflow-wrap: anywhere; word-break: break-word; max-height: 76px; overflow-y: auto; margin-top: 4px; }
+  .approval__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .approval__actions button { width: 100%; min-height: 38px; justify-content: center; }
+  .msg__bubble, .msg--assistant .md, .msg--assistant .tool { max-width: 100%; width: auto; }
+}
+
 .bar__logo {
   flex: none;
   border-radius: 4px;

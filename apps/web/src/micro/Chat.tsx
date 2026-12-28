@@ -12,7 +12,7 @@ import {
 } from "@assistant-ui/react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
 import { AlertTriangle, ChevronRight, Copy, Paperclip, Square, ArrowUp, X } from "lucide-react";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import remarkGfm from "remark-gfm";
 
 import { approvalStore, DECISION_LABELS } from "@hd2lab/chai-web/approvals";
@@ -239,6 +239,26 @@ const REASONING_LABELS: Record<string, string> = {
   high: "높음",
 };
 
+function detectMobileInput(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth <= 640);
+}
+
+function useIsMobileInput(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(detectMobileInput);
+  useEffect(() => {
+    const update = () => setIsMobile(detectMobileInput());
+    const mq = window.matchMedia?.("(pointer: coarse)");
+    mq?.addEventListener?.("change", update);
+    window.addEventListener("resize", update);
+    return () => {
+      mq?.removeEventListener?.("change", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return isMobile;
+}
+
 export function Chat(props: {
   title: string;
   welcome: string;
@@ -253,6 +273,7 @@ export function Chat(props: {
   observation: RunObservation | null;
   artifacts: ReactNode;
 }) {
+  const isMobile = useIsMobileInput();
   return (
     <ThreadPrimitive.Root className="thread">
       <ThreadPrimitive.Viewport className="thread__viewport">
@@ -303,9 +324,9 @@ export function Chat(props: {
               className="composer__input"
               rows={1}
               maxRows={8}
-              submitMode="enter"
-              placeholder={t("메시지 입력 (Shift+Enter 줄바꿈)")}
-              autoFocus
+              submitMode={isMobile ? "none" : "enter"}
+              placeholder={isMobile ? t("메시지 입력 (↑ 버튼으로 전송)") : t("메시지 입력 (Shift+Enter 줄바꿈)")}
+              autoFocus={!isMobile}
               data-testid="composer-input"
             />
             <ThreadPrimitive.If running>

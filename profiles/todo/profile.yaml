@@ -2,7 +2,7 @@
 schema: micro-agent-profile/v1
 id: todo
 name: Todo Agent
-description: Manages HD2Todo tasks, subtasks, current-page items, and views through hd2-mcp router (chairman only).
+description: Manages HD2Todo tasks, subtasks, current-page items, and views through hd2-mcp router for authenticated HD2Todo users (crew, admiral, chairman).
 system_prompt_file: system.md
 provider:
   name: hd2todo
@@ -45,7 +45,7 @@ security:
   shell: false
   filesystem: none
   allow_settings_edit: false
-  allowed_roles: [chairman]
+  allowed_roles: [crew, admiral, chairman]
 ui:
   title: Todo Agent
   logo: logo.svg

@@ -87,6 +87,7 @@ const EN: Record<string, string> = {
   "{name} 빼기": "Remove {name}",
   "파일 첨부": "Attach file",
   "메시지 입력 (Shift+Enter 줄바꿈)": "Message (Shift+Enter for a new line)",
+  "메시지 입력 (↑ 버튼으로 전송)": "Message (tap ↑ to send)",
   "중단": "Stop",
   "전송": "Send",
   "모델": "Model",
