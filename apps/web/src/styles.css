@@ -51,6 +51,15 @@ a { color: inherit; }
 }
 .bar__title { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .bar__title strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.bar__profile { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.bar__profile-select {
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--fg);
+  border-radius: var(--radius); padding: 2px 6px; height: 26px; font-size: 12px; line-height: 1.2;
+  max-width: 190px; min-width: 0; cursor: pointer;
+}
+.bar__profile-select:focus { outline: 1px solid var(--fg-2); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin .8s linear infinite; }
 .bar__provider { display: inline-flex; align-items: center; gap: 6px; color: var(--fg-2); font-size: 12px; max-width: 34vw; }
 .bar__model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -224,8 +233,10 @@ label.icon-btn { cursor: pointer; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .list__item { display: flex; gap: 8px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: var(--radius); padding: 7px 9px; }
 .list__main { display: grid; min-width: 0; }
+.list__title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .list__main .muted { font-size: 12px; }
 .list__actions { display: flex; gap: 4px; align-items: center; flex: none; }
+.profile-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .file-btn { cursor: pointer; justify-self: start; }
 .about { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
 .about dt { color: var(--fg-2); }
@@ -240,6 +251,7 @@ label.icon-btn { cursor: pointer; }
 @media (max-width: 560px) {
   body { font-size: 14.5px; }
   .bar__model { display: none; }
+  .bar__profile-select { max-width: 130px; }
   .msg__bubble, .msg--assistant .md { max-width: 88%; }
   .msg--assistant .tool { width: 88%; }
   .grid2 { grid-template-columns: 1fr; }

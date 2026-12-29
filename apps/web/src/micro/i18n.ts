@@ -143,6 +143,14 @@ const EN: Record<string, string> = {
   "직접 엔드포인트 연결": "Direct endpoint connection",
   "지정된 Base URL·Model·API Key로 직접 호출하며, 생성·추론 파라미터를 이 에이전트에서 직접 제어합니다.":
     "Calls the configured Base URL, Model, and API Key directly; generation and reasoning parameters are controlled by this agent.",
+  "프로필 전환": "Switch profile",
+  "프로필 목록 새로고침": "Refresh profiles",
+  "목록 새로고침": "Refresh list",
+  "새로고침 중…": "Refreshing…",
+  "{name} 프로필로 전환했습니다": "Switched to '{name}' profile",
+  "프로필 목록을 새로고침했습니다": "Refreshed profile list",
+  "MCP 게이트웨이": "MCP Gateway",
+  "도구 {n}개": "{n} tools",
 };
 
 const TABLES: Record<Locale, Record<string, string> | null> = { "ko-KR": null, "en-US": EN };

@@ -21,6 +21,7 @@ import {
   exportProfile,
   importProfile,
   listProfiles,
+  refreshProfiles,
   selectProfile,
   type ActiveProfile,
   type Capabilities,
@@ -39,6 +40,8 @@ export function Settings(props: {
   onClose: () => void;
   onSaved: () => void;
   onNotice: (msg: string) => void;
+  onSwitchProfile: (id: string) => void;
+  onProfilesUpdated?: (profiles: ProfileEntry[]) => void;
 }) {
   const [tab, setTab] = useState<Tab>("provider");
   const editable = props.profile?.security?.allow_settings_edit !== false;
@@ -67,7 +70,14 @@ export function Settings(props: {
               editable={editable}
             />
           ) : null}
-          {tab === "profile" ? <ProfileTab active={props.profile?.id ?? ""} onNotice={props.onNotice} /> : null}
+          {tab === "profile" ? (
+            <ProfileTab
+              active={props.profile?.id ?? ""}
+              onNotice={props.onNotice}
+              onSwitchProfile={props.onSwitchProfile}
+              onProfilesUpdated={props.onProfilesUpdated}
+            />
+          ) : null}
           {tab === "about" ? <About caps={props.caps} readiness={props.readiness ?? null} /> : null}
         </div>
       </div>
@@ -200,28 +210,58 @@ function ProviderTab(props: { editable: boolean; onSaved: () => void; onNotice: 
   );
 }
 
-function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
+function ProfileTab(props: {
+  active: string;
+  onNotice: (m: string) => void;
+  onSwitchProfile: (id: string) => void;
+  onProfilesUpdated?: (profiles: ProfileEntry[]) => void;
+}) {
   const [items, setItems] = useState<ProfileEntry[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [theme, setTheme] = useState<ThemeChoice>(savedTheme() ?? "system");
+
+  const applyList = (r: { profiles: ProfileEntry[]; warnings: string[] }) => {
+    setItems(r.profiles);
+    setWarnings(r.warnings ?? []);
+    props.onProfilesUpdated?.(r.profiles);
+  };
 
   const load = () =>
     listProfiles()
-      .then((r) => {
-        setItems(r.profiles);
-        setWarnings(r.warnings ?? []);
-      })
+      .then(applyList)
       .catch((e: Error) => setError(e.message));
   useEffect(() => {
     void load();
   }, []);
 
-  const choose = async (id: string) => {
+  const refresh = async () => {
+    setRefreshing(true);
+    setError("");
     try {
-      const r = await selectProfile(id);
-      if (!r.restart_required) return;
+      const r = await refreshProfiles();
+      applyList(r);
+      props.onNotice(t("프로필 목록을 새로고침했습니다"));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const choose = async (p: ProfileEntry) => {
+    if (p.mounted) {
+      props.onSwitchProfile(p.id);
+      return;
+    }
+    try {
+      const r = await selectProfile(p.id);
+      if (!r.restart_required) {
+        props.onSwitchProfile(p.id);
+        return;
+      }
       // The selection is already saved. The desktop shell only lets its recovery page restart the backend
       // (upstream IPC origin rule), so the switch applies on the next app start.
       setPending(r.selected);
@@ -229,6 +269,9 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
       setError((e as Error).message);
     }
   };
+
+  const sourceLabel = (source: ProfileEntry["source"]) =>
+    source === "gateway" ? t("MCP 게이트웨이") : source === "user" ? t("가져온 프로필") : t("기본 제공");
 
   return (
     <div className="form">
@@ -245,13 +288,29 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
           {w}
         </p>
       ))}
+      <div className="profile-toolbar">
+        <button
+          type="button"
+          className="btn"
+          disabled={refreshing}
+          onClick={() => void refresh()}
+          data-testid="settings-profile-refresh"
+        >
+          {refreshing ? t("새로고침 중…") : t("목록 새로고침")}
+        </button>
+      </div>
       <ul className="list" data-testid="profile-list">
         {items.map((p) => (
           <li key={p.id} className="list__item">
             <div className="list__main">
-              <strong>{p.name}</strong>
+              <div className="list__title">
+                <strong>{p.name}</strong>
+                {p.source === "gateway" ? <span className="badge">{t("MCP 게이트웨이")}</span> : null}
+              </div>
               <span className="muted">
-                {p.id} · {p.source === "user" ? t("가져온 프로필") : t("기본 제공")}
+                {p.id} · {sourceLabel(p.source)}
+                {typeof p.tools_count === "number" ? ` · ${t("도구 {n}개", { n: p.tools_count })}` : ""}
+                {typeof p.revision === "number" ? ` · rev ${p.revision}` : ""}
                 {p.valid ? "" : ` · ${t("오류")}`}
               </span>
               {p.description ? <span className="muted small">{p.description}</span> : null}
@@ -261,7 +320,7 @@ function ProfileTab(props: { active: string; onNotice: (m: string) => void }) {
               {p.id === props.active ? (
                 <span className="badge">{t("사용 중")}</span>
               ) : (
-                <button type="button" className="btn" disabled={!p.valid} onClick={() => void choose(p.id)}>
+                <button type="button" className="btn" disabled={!p.valid} onClick={() => void choose(p)}>
                   {t("사용")}
                 </button>
               )}

@@ -4,7 +4,7 @@
  * Runtime per thread: useLocalRuntime + the internalized engine adapter, remounted by key on thread change.
  */
 import { AssistantRuntimeProvider, useLocalRuntime, type ThreadMessageLike } from "@assistant-ui/react";
-import { Download, History, Plus, Settings as Cog, X } from "lucide-react";
+import { Download, History, Plus, RefreshCw, Settings as Cog, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createAgentAdapter, type RunObservation } from "@hd2lab/chai-web/adapter";
@@ -23,7 +23,20 @@ import {
 } from "@hd2lab/chai-web/client";
 import { DECISION_LABELS } from "@hd2lab/chai-web/approvals";
 import { getHealth, type Health } from "@hd2lab/chai-web/sse";
-import { bindPage, downloadUrl, embeddingPage, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
+import {
+  bindPage,
+  downloadUrl,
+  embeddingPage,
+  getCapabilities,
+  getProfile,
+  listProfiles,
+  profileLogoUrl,
+  refreshProfiles,
+  type ActiveProfile,
+  type Capabilities,
+  type ProfileEntry,
+} from "./micro/api";
+import { getSelectedProfile, setSelectedProfile } from "./micro/basePath";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";
 import { checkReadiness, type Readiness } from "./micro/readiness";
@@ -57,6 +70,13 @@ function storeThread(id: string | null) {
 }
 
 const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? p;
+
+function formatProfileOption(p: ProfileEntry): string {
+  if (p.source === "gateway") {
+    return typeof p.tools_count === "number" ? `${p.name} (MCP · ${p.tools_count})` : `${p.name} (MCP)`;
+  }
+  return p.name;
+}
 
 function SessionView(props: {
   threadId: string;
@@ -155,6 +175,8 @@ export default function App() {
   const [obs, setObs] = useState<RunObservation | null>(null);
   const [notice, setNotice] = useState("");
   const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [profiles, setProfiles] = useState<ProfileEntry[]>([]);
+  const [refreshingProfiles, setRefreshingProfiles] = useState(false);
 
   const mods = profile?.modules ?? {};
   const flash = useCallback((m: string) => {
@@ -164,29 +186,37 @@ export default function App() {
 
   const refreshHealth = useCallback(() => getHealth().then(setHealth).catch(() => setHealth(null)), []);
 
-  // Boot: profile, capabilities, health. Theme: saved choice wins over the profile default.
+  const applyActiveProfile = useCallback((p: ActiveProfile, c: Capabilities) => {
+    setLocale(p.ui?.locale);
+    setProfile(p);
+    if (p.ui?.logo) {
+      void profileLogoUrl().then((url) => {
+        if (!url) return setLogo(null);
+        setLogo(url);
+        const icon = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+        if (icon) icon.href = url;
+      });
+    } else {
+      setLogo(null);
+    }
+    setCaps(c);
+    if (!savedTheme() && p.ui?.theme) applyTheme(p.ui.theme);
+    document.title = p.ui?.title ?? p.name ?? "Micro Agent";
+    document.documentElement.dataset.density = p.ui?.density ?? "compact";
+  }, []);
+
+  // Boot: profile, capabilities, profiles list, health. Theme: saved choice wins over the profile default.
   useEffect(() => {
     Promise.all([getProfile(), getCapabilities()])
-      .then(([p, c]) => {
-        setLocale(p.ui?.locale);
-        setProfile(p);
-        if (p.ui?.logo)
-          void profileLogoUrl().then((url) => {
-            if (!url) return;
-            setLogo(url);
-            const icon = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
-            if (icon) icon.href = url;
-          });
-        setCaps(c);
-        if (!savedTheme() && p.ui?.theme) applyTheme(p.ui.theme);
-        document.title = p.ui?.title ?? p.name ?? "Micro Agent";
-        document.documentElement.dataset.density = p.ui?.density ?? "compact";
-      })
+      .then(([p, c]) => applyActiveProfile(p, c))
       .catch((e: Error) => setBootError(e.message));
+    listProfiles()
+      .then((r) => setProfiles(r.profiles))
+      .catch(() => undefined);
     void refreshHealth();
     // FIX-02: confirm the native bridge once, independent of chat, and keep the failing layer.
     void checkReadiness().then(setReadiness);
-  }, [refreshHealth]);
+  }, [applyActiveProfile, refreshHealth]);
 
   const refreshSessions = useCallback(() => {
     if (mods.sessions === false) return;
@@ -246,6 +276,52 @@ export default function App() {
     setDrawer(false);
     void openThread(newId(), false);
   };
+
+  const switchProfile = useCallback(
+    async (nextId: string) => {
+      if (!nextId || nextId === profile?.id) return;
+      setSelectedProfile(nextId);
+      setReady(false);
+      setBootError("");
+      setDrawer(false);
+      const nextThread = newId();
+      storeThread(null);
+      setThreadId(nextThread);
+      setAttachments([]);
+      setInitial(null);
+      setPending([]);
+      setFiles([]);
+      setObs(null);
+      setMount((n) => n + 1);
+      try {
+        const [p, c, list] = await Promise.all([
+          getProfile(),
+          getCapabilities(),
+          listProfiles().catch(() => null),
+        ]);
+        if (list) setProfiles(list.profiles);
+        applyActiveProfile(p, c);
+        void refreshHealth();
+        flash(t("{name} 프로필로 전환했습니다", { name: p.ui?.title ?? p.name ?? nextId }));
+      } catch (e) {
+        setBootError((e as Error).message);
+      }
+    },
+    [applyActiveProfile, flash, profile?.id, refreshHealth],
+  );
+
+  const handleRefreshProfiles = useCallback(async () => {
+    setRefreshingProfiles(true);
+    try {
+      const r = await refreshProfiles();
+      setProfiles(r.profiles);
+      flash(t("프로필 목록을 새로고침했습니다"));
+    } catch (e) {
+      flash((e as Error).message);
+    } finally {
+      setRefreshingProfiles(false);
+    }
+  }, [flash]);
 
   // The embedding page came back under a new id (the backend restarted): its old conversation is gone.
   useEffect(() => {
@@ -320,6 +396,17 @@ export default function App() {
   const reasoningCap = active?.reasoning;
   const reasoningOptions = reasoningCap?.supported && reasoningCap.options.length > 1 ? reasoningCap.options : [];
   const title = profile?.ui?.title ?? profile?.name ?? "Micro Agent";
+  const embedded = Boolean(embeddingPage());
+  const switcherProfiles = useMemo(() => {
+    const mountedValid = profiles.filter((p) => p.valid && p.mounted === true);
+    if (mountedValid.length > 0) return mountedValid;
+    const activeFromList = profiles.find((p) => p.id === profile?.id && p.valid);
+    if (activeFromList) return [activeFromList];
+    if (profile) {
+      return [{ id: profile.id, name: profile.name, source: "bundled" as const, valid: true, mounted: true }];
+    }
+    return [];
+  }, [profiles, profile]);
 
   useEffect(() => {
     if (!reasoningCap?.supported || reasoningCap.options.length <= 1) {
@@ -340,7 +427,34 @@ export default function App() {
         <div className="bar__title">
           {logo ? <img className="bar__logo" src={logo} alt="" width={18} height={18} data-testid="profile-logo" /> : null}
           <strong>{title}</strong>
-          {profile ? (
+          {!embedded ? (
+            <div className="bar__profile">
+              <select
+                className="bar__profile-select"
+                data-testid="profile-switcher"
+                aria-label={t("프로필 전환")}
+                value={profile?.id ?? getSelectedProfile() ?? ""}
+                onChange={(e) => void switchProfile(e.target.value)}
+              >
+                {switcherProfiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {formatProfileOption(p)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="icon-btn"
+                data-testid="profile-refresh"
+                aria-label={t("프로필 목록 새로고침")}
+                title={t("프로필 목록 새로고침")}
+                disabled={refreshingProfiles}
+                onClick={() => void handleRefreshProfiles()}
+              >
+                <RefreshCw size={14} className={refreshingProfiles ? "spin" : undefined} aria-hidden />
+              </button>
+            </div>
+          ) : profile ? (
             <span className="badge" data-testid="profile-badge" title={profile.description ?? ""}>
               {profile.id}
             </span>
@@ -479,6 +593,8 @@ export default function App() {
           onClose={() => setSettings(false)}
           onSaved={() => void refreshHealth()}
           onNotice={flash}
+          onSwitchProfile={(id) => void switchProfile(id)}
+          onProfilesUpdated={setProfiles}
         />
       ) : null}
     </div>
