@@ -152,6 +152,17 @@ def call(c, tid, tool, **args):
     return run(c, tid, f"CALL {tool} {json.dumps(args)}")
 
 
+def run_approved(c, tid, message):
+    events = list(run(c, tid, message))
+    while events and events[-1].get("status") == "interrupted":
+        events.extend(sse_events(c, f"/v1/threads/{tid}/resume", {"decisions": [{"type": "approve"}]}))
+    return events
+
+
+def call_approved(c, tid, tool, **args):
+    return run_approved(c, tid, f"CALL {tool} {json.dumps(args)}")
+
+
 def text(ev):
     return "".join(e.get("delta", "") for e in ev if e["type"] == "message.delta")
 
@@ -163,10 +174,10 @@ def offered(mock_llm):
 def test_stdio_state_survives_between_calls_and_turns(be):
     with be.client() as c:
         a, b = new_thread(c), new_thread(c)
-        ev = run(c, a, 'STEPS [["counter_add", {"n": 2}], ["counter_add", {"n": 3}]]')
+        ev = run_approved(c, a, 'STEPS [["counter_add", {"n": 2}], ["counter_add", {"n": 3}]]')
         assert "total=2" in text(ev) and "total=5" in text(ev)
-        assert "total=6" in text(call(c, a, "counter_add", n=1))
-        assert "total=1" in text(call(c, b, "counter_add", n=1))      # another conversation, another session
+        assert "total=6" in text(call_approved(c, a, "counter_add", n=1))
+        assert "total=1" in text(call_approved(c, b, "counter_add", n=1))      # another conversation, another session
 
 
 def test_per_tool_approval_can_be_resumed_and_a_dead_server_is_reported(be):
@@ -176,7 +187,7 @@ def test_per_tool_approval_can_be_resumed_and_a_dead_server_is_reported(be):
         r = c.post(f"/v1/threads/{t}/resume", json={"decisions": [{"type": "approve"}]})
         assert r.status_code == 200, r.text                            # was 409: "Approval 정책 변경"
         assert "CONNECTION_LOST" in r.text
-        assert "total=4" in text(call(c, t, "counter_add", n=4))       # next turn: a fresh session
+        assert "total=4" in text(call_approved(c, t, "counter_add", n=4))       # next turn: a fresh session
 
 
 def test_page_tools_read_without_and_write_with_approval(be, page, mock_llm):
