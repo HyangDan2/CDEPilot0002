@@ -35,14 +35,22 @@ export async function getCsrfToken(forceRefresh = false): Promise<string> {
         cachedToken = "";
         return "";
       }
-      const data = (await res.json()) as { csrf_token?: unknown; csrfToken?: unknown } | null;
+      const data = (await res.json()) as {
+        csrf?: unknown;
+        csrf_token?: unknown;
+        csrfToken?: unknown;
+      } | null;
       const token =
-        typeof data?.csrf_token === "string"
-          ? data.csrf_token
-          : typeof data?.csrfToken === "string"
-            ? data.csrfToken
-            : "";
-      cachedToken = token;
+        typeof data?.csrf === "string" && data.csrf
+          ? data.csrf
+          : typeof data?.csrf_token === "string" && data.csrf_token
+            ? data.csrf_token
+            : typeof data?.csrfToken === "string" && data.csrfToken
+              ? data.csrfToken
+              : "";
+      if (token) {
+        cachedToken = token;
+      }
       return token;
     } catch {
       cachedToken = "";
