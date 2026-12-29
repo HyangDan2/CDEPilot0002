@@ -18,7 +18,7 @@ modules:
   subagents: false
   skills: false
 tools:
-  allow: ["todo_*"]
+  allow: ["todo_*", "mail_*"]
   approval_required:
     - todo_task_create
     - todo_task_complete
@@ -26,6 +26,10 @@ tools:
     - todo_subtask_mutate
     - todo_task_delete
     - todo_workspace_control
+    - mail_send_self
+    - mail_send
+    - mail_schedule_once
+    - mail_schedule_cancel
 mcp:
   servers:
     todo:

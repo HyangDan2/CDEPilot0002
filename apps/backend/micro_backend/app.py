@@ -300,7 +300,7 @@ def configure(profile_ref: str | None = None, data_dir: str | None = None, web_d
 
 
 class Gateway:
-    def __init__(self, inner, *, ctx: dict):
+    def __init__(self, inner, *, ctx: dict, scheduler=None):
         self.inner = inner
         self.ctx = ctx
         self.profile = ctx["profile"]
@@ -311,6 +311,11 @@ class Gateway:
         # optional reverse-proxy subpath prefix when the proxy forwards requests unstripped (e.g. /admin/micro-agent)
         raw_base = os.environ.get("MICRO_BASE_PATH", "").strip().rstrip("/")
         self.base_path = ("/" + raw_base.lstrip("/")) if raw_base and raw_base != "/" else ""
+        if scheduler is None:
+            from .scheduler import SchedulerEngine
+
+            scheduler = SchedulerEngine(data_dir=ctx.get("data"), asgi_app=self)
+        self.scheduler = scheduler
 
     # ------------------------------------------------------------------ helpers
     async def _send(self, send, status: int, body, ctype="application/json", headers=()):
@@ -394,7 +399,23 @@ class Gateway:
         return bool(actor["user"]) and (actor["role"] in allowed or actor["accountRole"] in allowed)
 
     # ------------------------------------------------------------------ ASGI
+    async def _run_lifespan(self, scope, receive, send):
+        async def _recv():
+            ev = await receive()
+            if ev.get("type") == "lifespan.shutdown":
+                await self.scheduler.stop()
+            return ev
+
+        async def _send(msg):
+            if msg.get("type") == "lifespan.startup.complete":
+                self.scheduler.start()
+            await send(msg)
+
+        await self.inner(scope, _recv, _send)
+
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":
+            return await self._run_lifespan(scope, receive, send)
         if scope["type"] == "websocket":
             scope = self._strip_base(scope)
             if scope["path"] == "/v1/page/ws" and self._pages_enabled():
@@ -418,13 +439,71 @@ class Gateway:
 
         actor_tok = SSO_ACTOR.set(actor if actor["user"] else None)
         try:
-            return await self._dispatch_http(scope, receive, send, path, method)
+            return await self._dispatch_http(scope, receive, send, path, method, actor)
         finally:
             SSO_ACTOR.reset(actor_tok)
 
-    async def _dispatch_http(self, scope, receive, send, path: str, method: str):
+    async def _handle_schedules(self, receive, send, path: str, method: str, actor: dict[str, str]):
+        if not actor["user"]:
+            return await self._send(send, 401, {"detail": "authenticated user (X-HD2Lab-User) required"})
+        pid = self.profile.id
+        user = actor["user"]
+        role = actor["role"] or actor["accountRole"]
+
+        if path == "/v1/schedules":
+            if method == "GET":
+                return await self._send(send, 200, {
+                    "schedules": self.scheduler.store.list_schedules(pid, user),
+                    "recent_runs": self.scheduler.store.list_recent_runs(pid, user),
+                })
+            if method == "POST":
+                try:
+                    body = json.loads(await self._read_body(receive) or b"{}")
+                    if not isinstance(body, dict):
+                        raise ValueError("request body must be a JSON object")
+                    created = self.scheduler.store.create_schedule(pid, user, role, body)
+                except (ValueError, TypeError) as exc:
+                    return await self._send(send, 400, {"detail": str(exc)[:300]})
+                return await self._send(send, 201, created)
+
+        rest = path[len("/v1/schedules/"):]
+        if rest.endswith("/run-now") and method == "POST":
+            sid = rest[:-len("/run-now")].strip("/")
+            if not sid or "/" in sid:
+                return await self._send(send, 404, {"detail": "schedule not found"})
+            run = await self.scheduler.run_schedule_now(sid, pid, user, role)
+            if run is None:
+                return await self._send(send, 404, {"detail": "schedule not found"})
+            return await self._send(send, 200, {"run": run})
+
+        if "/" in rest or not rest:
+            return await self._send(send, 404, {"detail": "schedule not found"})
+
+        if method == "PATCH":
+            try:
+                body = json.loads(await self._read_body(receive) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("request body must be a JSON object")
+                updated = self.scheduler.store.update_schedule(rest, pid, user, body)
+            except (ValueError, TypeError) as exc:
+                return await self._send(send, 400, {"detail": str(exc)[:300]})
+            if updated is None:
+                return await self._send(send, 404, {"detail": "schedule not found"})
+            return await self._send(send, 200, updated)
+
+        if method == "DELETE":
+            if not self.scheduler.store.delete_schedule(rest, pid, user):
+                return await self._send(send, 404, {"detail": "schedule not found"})
+            return await self._send(send, 200, {"deleted": True, "id": rest})
+
+        return await self._send(send, 405, {"detail": "method not allowed"})
+
+    async def _dispatch_http(self, scope, receive, send, path: str, method: str, actor: dict[str, str]):
         mods = self.profile.modules()
         sec = self.profile.data.get("security") or {}
+
+        if path == "/v1/schedules" or path.startswith("/v1/schedules/"):
+            return await self._handle_schedules(receive, send, path, method, actor)
 
         if path == "/v1/capabilities" and method == "GET":
             return await self._send(send, 200, self.capabilities())
@@ -579,6 +658,11 @@ class ProfileMux:
         self._sync_lock: asyncio.Lock | None = None
         self._lifespan_started: bool = False
         self._sub_lifespans: dict[str, tuple[asyncio.Queue, asyncio.Task]] = {}
+        from .scheduler import SchedulerEngine
+
+        self.scheduler = SchedulerEngine(data_dir=self.base_data, asgi_app=self)
+        for gw in self.gateways.values():
+            gw.scheduler = self.scheduler
 
     def _fetch_entries(self) -> list[mcp_gateway.GatewayProfileEntry]:
         if self._gateway_fetcher is not None:
@@ -606,6 +690,7 @@ class ProfileMux:
                 continue
             try:
                 gw = self._gateway_builder(entry.profile, self.base_env, self.base_data, self.web_dir)
+                gw.scheduler = self.scheduler
                 self.gateways[pid] = gw
                 self.gateway_entries[pid] = entry
             except Exception as exc:  # noqa: BLE001 - keep existing profiles healthy if one gateway profile fails
@@ -663,6 +748,7 @@ class ProfileMux:
                     continue
                 try:
                     gw = self._gateway_builder(entry.profile, self.base_env, self.base_data, self.web_dir)
+                    gw.scheduler = self.scheduler
                 except Exception as exc:  # noqa: BLE001
                     log.warning("failed to build gateway profile '%s': %s", pid, exc)
                     continue
@@ -793,9 +879,11 @@ class ProfileMux:
                     await send({"type": "lifespan.startup.failed", "message": "; ".join(errors)})
                     return
                 self._lifespan_started = True
+                self.scheduler.start()
                 await send({"type": "lifespan.startup.complete"})
             elif etype == "lifespan.shutdown":
                 self._lifespan_started = False
+                await self.scheduler.stop()
                 for pid in list(self._sub_lifespans):
                     if pid in in_queues:
                         await in_queues[pid].put(event)

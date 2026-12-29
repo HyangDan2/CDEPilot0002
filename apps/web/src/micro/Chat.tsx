@@ -135,6 +135,78 @@ function emptyValuePaths(value: unknown, path = "", out: string[] = []): string[
   return out;
 }
 
+const MAIL_TITLES: Record<string, string> = {
+  mail_send_self: "본인 메일 발송을 승인할까요?",
+  mail_send: "외부 메일 발송을 승인할까요?",
+  mail_schedule_once: "메일 예약 발송을 승인할까요?",
+  mail_schedule_cancel: "메일 예약 취소를 승인할까요?",
+};
+
+function MailApprovalCard({
+  toolName,
+  rawArgs,
+  actions,
+}: {
+  toolName: string;
+  rawArgs: unknown;
+  actions: ReactNode;
+}) {
+  const args = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
+  const toStr = typeof args.to === "string" ? args.to.trim() : "";
+  const isExternal =
+    toolName === "mail_send" || (toolName === "mail_schedule_once" && Boolean(toStr) && args.self !== true);
+  const isSelf = !isExternal && (toolName === "mail_send_self" || args.self === true || toolName === "mail_schedule_once");
+  const title = MAIL_TITLES[toolName] ?? t("{tool} 실행을 승인할까요?", { tool: toolName });
+  const recipient = toStr || "본인 계정 이메일";
+  const sendAt = typeof args.send_at_kst === "string" && args.send_at_kst.trim() ? args.send_at_kst.trim() : "즉시 발송";
+  const subject = typeof args.subject === "string" && args.subject.trim() ? args.subject.trim() : "-";
+  const body =
+    typeof args.body_text === "string" && args.body_text.trim()
+      ? args.body_text
+      : typeof args.body_html === "string"
+        ? args.body_html
+        : "";
+
+  return (
+    <div className="approval approval--mail" data-testid="approval-mail-card">
+      <div className="approval__mail-head">
+        <span className="approval__mail-title">{title}</span>
+        {isExternal ? (
+          <span className="approval__mail-badge approval__mail-badge--external">외부 수신자</span>
+        ) : isSelf ? (
+          <span className="approval__mail-badge approval__mail-badge--self">본인 메일</span>
+        ) : null}
+      </div>
+      {isExternal ? (
+        <div className="approval__mail-banner" role="note" data-testid="approval-mail-external-warning">
+          ⚠ 외부 수신자 메일입니다. 수신 주소와 본문 내용을 확인한 뒤 승인하세요.
+        </div>
+      ) : null}
+      <dl className="approval__mail-meta">
+        <div>
+          <dt>받는 사람</dt>
+          <dd>{recipient}</dd>
+        </div>
+        <div>
+          <dt>발송 시각</dt>
+          <dd>{sendAt}</dd>
+        </div>
+        <div>
+          <dt>제목</dt>
+          <dd>{subject}</dd>
+        </div>
+      </dl>
+      {body ? (
+        <details className="approval__mail-body">
+          <summary>본문 미리보기 펼치기</summary>
+          <pre>{body}</pre>
+        </details>
+      ) : null}
+      {actions}
+    </div>
+  );
+}
+
 /** Live approvals for the running turn (approvalStore is fed by the adapter on tool.approval.required). */
 export function ApprovalBar() {
   const items = useSyncExternalStore(approvalStore.subscribe, approvalStore.list, approvalStore.list);
@@ -143,6 +215,24 @@ export function ApprovalBar() {
     <div className="approvals" data-testid="approval-bar">
       {items.map((item) => {
         const tool = item.tools[0];
+        const actions = (
+          <span className="approval__actions">
+            {item.allowedDecisions.map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={d === "approve" ? "btn btn--primary" : "btn"}
+                onClick={() => approvalStore.resolve(item.key, d)}
+                data-testid={`approval-${d}`}
+              >
+                {DECISION_LABELS[d] ? t(DECISION_LABELS[d]) : d}
+              </button>
+            ))}
+          </span>
+        );
+        if (tool?.name?.startsWith("mail_")) {
+          return <MailApprovalCard key={item.key} toolName={tool.name} rawArgs={tool.args} actions={actions} />;
+        }
         const steps = stepLines(tool?.args);
         const empties = emptyValuePaths(tool?.args);
         return (
@@ -172,19 +262,7 @@ export function ApprovalBar() {
                 </span>
               </div>
             ) : null}
-            <span className="approval__actions">
-              {item.allowedDecisions.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={d === "approve" ? "btn btn--primary" : "btn"}
-                  onClick={() => approvalStore.resolve(item.key, d)}
-                  data-testid={`approval-${d}`}
-                >
-                  {DECISION_LABELS[d] ? t(DECISION_LABELS[d]) : d}
-                </button>
-              ))}
-            </span>
+            {actions}
           </div>
         );
       })}
