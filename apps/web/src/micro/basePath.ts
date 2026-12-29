@@ -72,7 +72,13 @@ export function setSelectedProfile(id: string | null): void {
   }
 }
 
-/** Prefix an absolute root-relative API path (e.g. "/v1/runs") with BASE_PATH and active profile query param. */
+/** Active office session ID from `?session=<id>` query parameter, if present. */
+export function getSelectedSession(): string | null {
+  if (typeof location === "undefined") return null;
+  return new URLSearchParams(location.search).get("session")?.trim() || null;
+}
+
+/** Prefix an absolute root-relative API path (e.g. "/v1/runs") with BASE_PATH and active profile/session query params. */
 export function apiUrl(path: string): string {
   let resolved = path;
   if (path.startsWith("/") && BASE_PATH !== "/") {
@@ -80,14 +86,19 @@ export function apiUrl(path: string): string {
     resolved = path === "/" ? BASE_PATH : `${prefix}${path}`;
   }
   if (path.startsWith("/v1/")) {
+    const qIdx = path.indexOf("?");
+    const existingParams = qIdx !== -1 ? new URLSearchParams(path.slice(qIdx + 1)) : null;
+
     const profile = getSelectedProfile();
-    if (profile) {
-      const qIdx = path.indexOf("?");
-      const hasProfile = qIdx !== -1 && new URLSearchParams(path.slice(qIdx + 1)).has("profile");
-      if (!hasProfile) {
-        const sep = resolved.includes("?") ? "&" : "?";
-        resolved = `${resolved}${sep}profile=${encodeURIComponent(profile)}`;
-      }
+    if (profile && !existingParams?.has("profile")) {
+      const sep = resolved.includes("?") ? "&" : "?";
+      resolved = `${resolved}${sep}profile=${encodeURIComponent(profile)}`;
+    }
+
+    const session = getSelectedSession();
+    if (session && !existingParams?.has("session")) {
+      const sep = resolved.includes("?") ? "&" : "?";
+      resolved = `${resolved}${sep}session=${encodeURIComponent(session)}`;
     }
   }
   return resolved;

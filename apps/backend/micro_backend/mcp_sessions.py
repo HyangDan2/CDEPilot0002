@@ -21,6 +21,8 @@ log = logging.getLogger("micro_backend.mcp_sessions")
 
 # Verified SSO actor bound per HTTP request by micro_backend.app.Gateway.
 SSO_ACTOR: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar("micro_sso_actor", default=None)
+# Active HD2Office session ID bound per HTTP request by micro_backend.app.Gateway.
+CURRENT_OFFICE_SESSION: contextvars.ContextVar[str | None] = contextvars.ContextVar("micro_office_session", default=None)
 
 
 def canonical_json(value: Any) -> str:
@@ -132,11 +134,15 @@ class Held:
         self.name, self.cfg, self.prefix = name, cfg, prefix
         self.used = time.monotonic()
         self.tools: list = []
+        self._office_session: str | None = CURRENT_OFFICE_SESSION.get()
         self._stop = asyncio.Event()
         self._gone = asyncio.Event()
         self._ready: asyncio.Future = asyncio.get_running_loop().create_future()
         self._on_lost = on_lost
         self.task = asyncio.create_task(self._hold())
+
+    def set_office_session(self, session_id: str | None) -> None:
+        self._office_session = session_id
 
     def touch(self) -> None:
         self.used = time.monotonic()
@@ -147,7 +153,35 @@ class Held:
         from langchain_mcp_adapters.tools import load_mcp_tools
 
         try:
-            client = MultiServerMCPClient({self.name: client_config(self.cfg)})
+            cfg = client_config(self.cfg)
+            transport = str(cfg.get("transport") or "").strip().lower()
+            if transport in {"streamable_http", "streamable-http", "http"} and "httpx_client_factory" not in cfg:
+                import httpx
+                from mcp.shared._httpx_utils import create_mcp_http_client
+
+                held_ref = self
+
+                def _httpx_client_factory(
+                    headers: dict[str, str] | None = None,
+                    timeout: httpx.Timeout | None = None,
+                    auth: httpx.Auth | None = None,
+                ) -> httpx.AsyncClient:
+                    client = create_mcp_http_client(headers=headers, timeout=timeout, auth=auth)
+
+                    async def _inject_office_session(request: httpx.Request) -> None:
+                        sid = CURRENT_OFFICE_SESSION.get() or held_ref._office_session
+                        if sid and "x-office-session" not in {k.lower() for k in request.headers.keys()}:
+                            request.headers["X-Office-Session"] = sid
+
+                    client.event_hooks = {
+                        **client.event_hooks,
+                        "request": [*client.event_hooks.get("request", []), _inject_office_session],
+                    }
+                    return client
+
+                cfg = {**cfg, "httpx_client_factory": _httpx_client_factory}
+
+            client = MultiServerMCPClient({self.name: cfg})
             async with client.session(self.name) as session:
                 write_raw_names: set[str] = set()
                 orig_call_tool = session.call_tool
@@ -160,6 +194,9 @@ class Held:
                     *,
                     meta: dict[str, Any] | None = None,
                 ):
+                    sid = CURRENT_OFFICE_SESSION.get()
+                    if sid is not None:
+                        self._office_session = sid
                     merged_meta = dict(meta) if isinstance(meta, dict) else {}
                     actor = SSO_ACTOR.get()
                     if actor and actor.get("user"):
@@ -271,6 +308,9 @@ class SessionPool:
                     raise
                 self._held[key] = held
             held.touch()
+            sid = CURRENT_OFFICE_SESSION.get()
+            if sid is not None:
+                held.set_office_session(sid)
             gated = [t.name for t in held.tools if (t.metadata or {}).get("readOnlyHint") is not True]
             return list(held.tools), status_of(held.tools, gated=gated)
 

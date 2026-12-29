@@ -391,6 +391,18 @@ class Gateway:
                 account_role = v.decode(errors="ignore").strip().lower()
         return {"user": user, "role": role, "accountRole": account_role}
 
+    def _office_session(self, scope) -> str | None:
+        for k, v in scope.get("headers") or []:
+            if k.lower() == b"x-office-session":
+                val = v.decode(errors="ignore").strip()
+                if val:
+                    return val
+        from urllib.parse import parse_qs
+
+        qs = parse_qs((scope.get("query_string") or b"").decode(errors="ignore"))
+        q_session = (qs.get("session") or [""])[0].strip()
+        return q_session or None
+
     def _role_allowed(self, actor: dict[str, str]) -> bool:
         sec = self.profile.data.get("security") or {}
         allowed = [str(r).strip().lower() for r in (sec.get("allowed_roles") or []) if str(r).strip()]
@@ -435,12 +447,14 @@ class Gateway:
         actor = self._sso_actor(scope)
         if path.startswith("/v1/") and not self._role_allowed(actor):
             return await self._send(send, 403, {"detail": "insufficient role for this profile", "profile": self.profile.id})
-        from .mcp_sessions import SSO_ACTOR
+        from .mcp_sessions import CURRENT_OFFICE_SESSION, SSO_ACTOR
 
         actor_tok = SSO_ACTOR.set(actor if actor["user"] else None)
+        session_tok = CURRENT_OFFICE_SESSION.set(self._office_session(scope))
         try:
             return await self._dispatch_http(scope, receive, send, path, method, actor)
         finally:
+            CURRENT_OFFICE_SESSION.reset(session_tok)
             SSO_ACTOR.reset(actor_tok)
 
     async def _handle_schedules(self, receive, send, path: str, method: str, actor: dict[str, str]):

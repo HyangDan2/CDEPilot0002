@@ -17,6 +17,18 @@ log = logging.getLogger("micro_backend.mcp_gateway")
 
 _MCP_PROFILE_SUFFIX_RE = re.compile(r"/mcp/p/[^/]+/?$")
 
+_OFFICE_ARTIFACT_SYSTEM_PROMPT = (
+    "You are an office document assistant operating on multi-artifact sessions.\n"
+    "- Always call `office_artifact_list` first to see all artifacts and their roles (`source`, `target`, `output`).\n"
+    "- For large XLSX (up to 100k+ cells) or long DOCX (50+ pages), ALWAYS call `office_artifact_read` with "
+    '`mode: "summary"` first, then use `find`, `range`, or `offset` for targeted details.\n'
+    "- Use ONLY verified facts and numbers from the artifacts (never invent missing values; avoid double-counting "
+    "subtotal/total rows).\n"
+    "- Use `office_artifact_create` to create cross-format outputs (`pptx`, `xlsx`, `docx`) in one structured call, "
+    "or `office_artifact_applyChanges` to edit an existing `target` artifact.\n"
+    "- Reply concisely in the user's language."
+)
+
 
 @dataclass
 class GatewayProfileEntry:
@@ -73,6 +85,7 @@ def synthesize_profile(
     allow: list[str] = []
     approval_required: list[str] = []
     tool_count = 0
+    has_office_artifacts = False
     for tool in raw_tools:
         if not isinstance(tool, dict):
             continue
@@ -80,6 +93,8 @@ def synthesize_profile(
         if not tname:
             continue
         tool_count += 1
+        if tname.startswith("office_artifact_"):
+            has_office_artifacts = True
         # chai-host namespaces MCP tools as "{server_name}_{tool_name}".
         prefixed = f"{profile_id}_{tname}"
         allow.append(prefixed)
@@ -140,6 +155,8 @@ def synthesize_profile(
             "welcome": welcome,
         },
     }
+    if has_office_artifacts:
+        data["system_prompt"] = _OFFICE_ARTIFACT_SYSTEM_PROMPT
     return GatewayProfileEntry(
         profile=mp.Profile(data=data, root=None),
         revision=revision,
