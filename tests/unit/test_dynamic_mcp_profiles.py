@@ -131,6 +131,24 @@ def test_synthesize_profile_from_manifest(tmp_path):
     assert "headers" not in entry_no_auth.profile.data["mcp"]["servers"]["todo-ops"]
 
 
+def test_synthesize_office_artifact_profile_includes_unit_preservation_prompt():
+    manifest = {
+        "schemaVersion": "1",
+        "profileId": "office-ops",
+        "name": "Office Ops",
+        "revision": 1,
+        "tools": [
+            {"name": "office_artifact_read", "effect": "read", "approval": "auto"},
+            {"name": "office_artifact_create", "effect": "write", "approval": "auto"},
+        ],
+    }
+    entry = mcp_gateway.synthesize_profile(manifest, "http://127.0.0.1:4100/hd2-mcp")
+    prompt = entry.profile.data["system_prompt"]
+    assert "Preserve exact source measurement units" in prompt
+    assert "`chart.unit`" in prompt
+    assert "`charts`" in prompt
+
+
 # --------------------------------------------------------------------------- 3. ProfileMux mounting, routing, /v1/profiles
 @pytest.mark.asyncio
 async def test_profile_mux_dynamic_routing_and_profiles_endpoint(tmp_path):

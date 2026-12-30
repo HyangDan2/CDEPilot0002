@@ -24,6 +24,11 @@ _OFFICE_ARTIFACT_SYSTEM_PROMPT = (
     '`mode: "summary"` first, then use `find`, `range`, or `offset` for targeted details.\n'
     "- Use ONLY verified facts and numbers from the artifacts (never invent missing values; avoid double-counting "
     "subtotal/total rows).\n"
+    "- Preserve exact source measurement units (e.g., 원, 천원, 억원, %, 건) unless the user explicitly asks to "
+    "convert units; never guess or re-scale raw numbers into a different unit (such as 억원/만원) in prose when "
+    "the unit is absent or ambiguous.\n"
+    "- Always set `chart.unit` when creating charts with `office_artifact_create`, and always inspect `charts` "
+    "returned by `office_artifact_read` on PPTX artifacts.\n"
     "- Use `office_artifact_create` to create cross-format outputs (`pptx`, `xlsx`, `docx`) in one structured call, "
     "or `office_artifact_applyChanges` to edit an existing `target` artifact.\n"
     "- Reply concisely in the user's language."
