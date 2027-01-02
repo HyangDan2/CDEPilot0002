@@ -2,6 +2,9 @@
 
 WO-MA-R10-0001 Rev.01 · WO-MA-R10-UAT-HF01 · 제품 1.0.0-rc.4 · 계약 1.1.0 · 엔진 CHAI (QBPilot0001 @ `3b0f9347131b`) · MCP 서버 MCPilot0001 @ `9ba90647319e` (번들 포함)
 
+> [!NOTE]
+> 아래 1~14장은 R1.0 rc.4/rc.5 시점(계약 1.1.0)의 역사적 QA/UAT 기록입니다. 현재 [`packages/agent-contract/CONTRACT_VERSION`](../packages/agent-contract/CONTRACT_VERSION)은 `1.2.0`(추가형 `transport: page`, `hd2-mcp` 동적 게이트웨이 프로필 동기화 `POST /v1/profiles/refresh` / `X-Office-Session`, Option 2 Zero-Patch `vendor/chai/` 소비 `CDEPilot0002#6`·`#7`)이며, 게이트웨이 동기화 설계는 [`docs/design/dynamic-mcp-gateway-profiles.md`](design/dynamic-mcp-gateway-profiles.md)를 참고하세요.
+
 **최종 상태: READY FOR PO UAT (rc.3 재시험).** 필수 엔지니어링 게이트가 모두 통과했습니다. 실제 NVIDIA Provider로 한 필수 Live 검증(Gate 02, QA-03)은 CI run 49500668490에서 통과했고(여러 턴 기억 PASS, 다단계 도구 작업 3/3, 번들 MCPilot 도구 호출 PASS), 엔지니어링 QA 기준 Critical·High 결함은 없습니다. 실화면 항목 PKG-09~11은 PO UAT로 이관했으며 PASS로 세지 않았습니다. PO UAT 승인 전까지 정식 릴리스로 승격하지 않습니다.
 
 Live 검증 첫 실행에서 결함 하나가 나와 고쳤고, 그래서 RC 번호를 rc.2로 올렸습니다(9장). rc.1 Draft는 이 수정 전 번들이라 쓰지 않습니다.

@@ -1,6 +1,9 @@
 # Micro Agent 사용 및 커스터마이징 안내서
 
-Micro Agent R1.0 (1.0.0-rc.3, 계약 버전 1.1.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
+Micro Agent R1.0 (1.0.0-rc.3, 계약 버전 1.2.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
+
+> [!NOTE]
+> 현재 계약 버전은 [`packages/agent-contract/CONTRACT_VERSION`](../packages/agent-contract/CONTRACT_VERSION) `1.2.0`이며, Option 2 Zero-Patch `vendor/chai/` 소비(`CDEPilot0002#6`, `#7`) 및 `hd2-mcp` 동적 게이트웨이 프로필 동기화(`POST /v1/profiles/refresh`, `X-Office-Session`, [`docs/design/dynamic-mcp-gateway-profiles.md`](design/dynamic-mcp-gateway-profiles.md))가 반영되어 있습니다.
 
 ## 1. 배포본 종류
 
