@@ -18,7 +18,7 @@ def resources_root() -> Path:
 
 def ensure_import_paths() -> Path:
     root = resources_root()
-    for sub in ("packages/common-engine", "packages/profile-manager", "packages/agent-contract"):
+    for sub in ("packages/profile-manager", "packages/agent-contract"):
         p = str(root / sub)
         if (root / sub).is_dir() and p not in sys.path:
             sys.path.insert(0, p)

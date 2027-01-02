@@ -21,10 +21,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(HERE, '..', 'mcpilot');
 const ROOT = resolve(HERE, '..', '..');
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'runtime', 'mcpilot'));
-const manifest = JSON.parse(await readFile(join(ROOT, 'upstream', 'manifest.json'), 'utf8'));
-const lineage = manifest.imported_modules.find((m) => m.name === 'mcp-server/mcpilot');
-if (!lineage) throw new Error('upstream/manifest.json has no mcp-server/mcpilot module');
-const sourceRevision = lineage.source_commit_sha;
+const SOURCE_REPOSITORY = 'HyangDan2/MCPilot0001';
+const sourceRevision = '9ba90647319e67d7449a2e151d1a296af944173a';
 if (!/^[a-f0-9]{40}$/.test(sourceRevision)) throw new Error('Invalid source revision');
 
 // @mcpilot/<pkg>[/<sub>] -> packages/mcpilot/packages/<pkg>/src/<sub|index>.ts (upstream builds these with tsc).
@@ -141,7 +139,7 @@ for (const pkg of [...packages.keys()].sort()) {
 }
 await writeFile(join(OUT, 'THIRD_PARTY_NOTICES.txt'), notices.join('\n') + '\n');
 await writeFile(join(OUT, 'BUILD_INFO.json'), JSON.stringify({
-  source_repository: lineage.source_repository, source_commit_sha: sourceRevision,
+  source_repository: SOURCE_REPOSITORY, source_commit_sha: sourceRevision,
   built_from: 'packages/mcpilot (vendored, unmodified)', modules: entries.map((e) => `${e.moduleId}@${e.version}`),
   bundled_npm_packages: inventory,
 }, null, 2) + '\n');

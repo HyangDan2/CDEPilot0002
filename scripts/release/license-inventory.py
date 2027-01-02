@@ -71,7 +71,7 @@ def mcp_runtime() -> dict:
     bundled = json.loads(info.read_text())["bundled_npm_packages"] if info.is_file() else npm("packages/mcpilot-build")
     node = (ROOT / "runtime" / "node" / "VERSION")
     return {"mcpilot": {"name": "MCPilot0001", "version": "0.1.0-alpha", "license": "MIT",
-                        "source": "packages/mcpilot (vendored, see upstream/manifest.json)"},
+                        "source": "packages/mcpilot (vendored)"},
             "nodejs": {"name": "Node.js", "version": node.read_text().split()[0] if node.is_file() else "v22.24.0",
                        "license": "MIT (runtime/node/LICENSE lists its bundled third-party code)"},
             "npm_bundled_in_mcpilot_server": bundled}
@@ -90,7 +90,7 @@ def main(out: str) -> int:
     doc = {"python_backend_runtime": py, "npm_web_production": npm("web"), "npm_desktop_production": npm("desktop"),
            "python_platform_conditional": [{"name": k, "marker": v} for k, v in sorted(COND.items()) if k not in have],
            "cargo_desktop_crates": cargo(), "mcp_runtime": mcp_runtime(),
-           "notices": ["upstream/licenses/CHAI-THIRD-PARTY-NOTICES.md (bundled in every release package)",
+           "notices": ["docs/THIRD-PARTY-NOTICES.md (bundled in every release package)",
                        "runtime/mcpilot/LICENSE and THIRD_PARTY_NOTICES.txt, runtime/node/LICENSE (inside the bundles)"]}
     lic = [d["license"] for k in ("python_backend_runtime", "npm_web_production", "npm_desktop_production") for d in doc[k]]
     lic += [d["license"] for d in doc["mcp_runtime"]["npm_bundled_in_mcpilot_server"]]

@@ -57,8 +57,6 @@ jobs:
         with: { python-version: "3.13", cache: pip, cache-dependency-path: apps/backend/requirements.txt }
       - name: Rust toolchain (preinstalled rustup)
         run: rustup toolchain install stable --profile minimal && rustup default stable && cargo --version
-      - name: Lineage audit
-        run: python scripts/sync-upstream/lineage.py verify
       - name: Web build
         run: npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build
       - name: MCP runtime (vendored MCPilot0001 + pinned Node.js, shipped inside the app)

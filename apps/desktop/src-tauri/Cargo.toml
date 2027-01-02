@@ -1,7 +1,7 @@
 [package]
 name = "micro-agent-desktop"
 version = "0.0.0"
-description = "Micro Agent desktop shell (vendored from CHAI Desktop, QBPilot0001@3b0f934)"
+description = "Micro Agent desktop shell"
 authors = ["HD2Lab"]
 edition = "2021"
 rust-version = "1.77.2"

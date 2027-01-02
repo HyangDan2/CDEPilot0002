@@ -1,7 +1,6 @@
 """Scripted OpenAI-compatible mock LLM for tests ONLY (AC-04: never shipped, never a runtime).
 
-Derived from CHAI benchmarks/harness/mock_llm_server.py (QBPilot0001@3b0f934), extended with
-scripts driven by the last user message:
+Scripts driven by the last user message:
 
   CALL <tool> <json-args>   -> one tool call, then final "RESULT: <tool output>"
   LOOP <tool> <json-args>   -> calls the tool on every turn (exercises the step limit)
@@ -139,7 +138,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(log, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps({"path": path, "model": payload.get("model"),
                                      "tools": tool_names(payload), "tool_params": tool_params(payload),
-                                     "user": last_user(payload.get("messages") or [])}) + "\n")
+                                     "system": [m.get("content") for m in payload.get("messages") or [] if m.get("role") == "system"],
+                                     "user": last_user(payload.get("messages") or [])}, ensure_ascii=False) + "\n")
         if path.endswith("/embeddings"):
             inputs = payload.get("input")
             inputs = [inputs] if isinstance(inputs, str) else (inputs or [""])

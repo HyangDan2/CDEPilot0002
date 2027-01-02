@@ -217,3 +217,28 @@ my-agent/
 | 데스크톱 창이 비어 있음 | WebView2 런타임 설치 여부 |
 | macOS: "확인되지 않은 개발자" 또는 "손상되었기 때문에 열 수 없습니다" | 서명·공증이 없는 빌드라서입니다. 2.1a의 `xattr -dr com.apple.quarantine` 명령을 실행 |
 | macOS: 앱이 바로 꺼짐 | 앱 경로 중간에 심볼릭 링크가 있으면 실행되지 않습니다(Tauri 보안 검사). 응용 프로그램 폴더처럼 링크가 없는 위치로 옮겨 실행 |
+
+## 열린 화면의 MCP Server에 연결하기 (`transport: page`)
+
+웹 앱이 자기 페이지 안에서 MCP Server를 실행하고, 화면에 열린 문서를 도구로 제공할 수 있다. 연결은 페이지가 열지만
+MCP 역할은 그대로다. 페이지가 Server, Micro Agent 백엔드가 Client다.
+
+```yaml
+modules: {mcp: true}
+tools:
+  allow: ["office_*"]
+mcp:
+  servers:
+    office: {transport: page}
+```
+
+1. 페이지가 `POST /v1/page`로 `page_id`와 1회용 `ticket`(60초)을 받는다. 다시 연결할 때는 같은 `page_id`를 보낸다.
+2. 페이지가 `WS /v1/page/ws`를 서브프로토콜 `mcp`, `ticket.<ticket>`로 연다. 메시지는 텍스트 프레임 하나에 JSON-RPC 하나, 최대 1 MiB다.
+3. 채팅 화면이 첫 메시지 전에 `POST /v1/page/bind`로 대화를 페이지에 묶는다. 묶인 대화만 그 페이지의 도구를 본다.
+
+- 도구 이름이 `<서버 이름>_`으로 시작하지 않으면 앞에 붙인다.
+- `readOnlyHint: true`인 도구만 자동 실행한다. 나머지는 표시가 없어도 승인을 받는다.
+- 연결이 호출 중에 끊기면 모델에 `CONNECTION_LOST`를 알리고 다시 실행하지 않는다.
+- 페이지 주소가 백엔드와 다르면 `MICRO_PAGE_ORIGINS`에 허용할 주소를 쉼표로 적는다.
+
+stdio와 원격 MCP Server도 대화마다 세션 하나를 유지한다. 30분 동안 쓰지 않으면 닫는다.

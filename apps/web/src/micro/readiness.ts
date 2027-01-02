@@ -14,7 +14,8 @@
  * Nothing here retries in a loop, sleeps, or restarts the backend; recovery stays on the shell's own page.
  */
 
-import { backendInfo, DesktopIpcError, isDesktop } from "../chai/desktop";
+import { apiUrl } from "./basePath";
+import { backendInfo, DesktopIpcError, isDesktop } from "@hd2lab/chai-web/desktop";
 
 export type ReadinessState =
   | "SHELL_INITIALIZING"
@@ -63,7 +64,7 @@ export async function checkReadiness(): Promise<Readiness> {
   const mode = isDesktop() ? "desktop" : "browser";
   const origin = here();
   try {
-    const r = await fetch("/healthz", { cache: "no-store" });
+    const r = await fetch(apiUrl("/healthz"), { cache: "no-store" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
   } catch (e) {
     return {

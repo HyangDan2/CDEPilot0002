@@ -1,7 +1,6 @@
-"""Unit tests: Agent Profile manager, tool policy, lineage (no network, no engine run)."""
+"""Unit tests: Agent Profile manager and tool policy (no network, no engine run)."""
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -9,13 +8,13 @@ import micro_profile as mp
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "packages" / "common-engine"))
+sys.path.insert(0, str(ROOT / "apps" / "backend"))
 from chai_host.micro_policy import allowlisted  # noqa: E402
 
 BASE = "schema: micro-agent-profile/v1\nid: t1\nname: T\n"
 
 
-@pytest.mark.parametrize("pid", ["general", "reference-mcp"])
+@pytest.mark.parametrize("pid", ["general", "reference-mcp", "office"])
 def test_reference_profiles_valid(pid, tmp_path):
     p = mp.load(ROOT / "profiles" / pid)
     env = mp.to_env(p, tmp_path, {"MCPILOT_HOME": "/opt/mcpilot", "MICRO_NODE": "node"})
@@ -105,12 +104,6 @@ def test_import_rejects_traversal(tmp_path):
     assert not (tmp_path.parent / "evil.txt").exists()
 
 
-def test_lineage_verify_passes():
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/sync-upstream/lineage.py"), "verify"],
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
-
-
 # --- Phase 03 branding / locale (contract 1.1.0) and QA-18 contract compatibility -----------------------
 def write_profile(tmp_path, ui: str, files: dict | None = None) -> Path:
     d = tmp_path / "brand"
@@ -146,7 +139,7 @@ def test_contract_1_0_profiles_and_events_still_valid():
     sys.path.insert(0, str(ROOT / "packages" / "agent-contract"))
     from contract import CONTRACT_VERSION, validate
 
-    assert CONTRACT_VERSION == "1.1.0"
+    assert CONTRACT_VERSION == "1.2.0"
     v10_profile = {"schema": "micro-agent-profile/v1", "id": "old", "name": "Old",
                    "ui": {"title": "x", "density": "compact", "theme": "system", "suggestions": ["a"]}}
     assert validate("AgentProfile", v10_profile) == []
@@ -160,3 +153,105 @@ def test_attachments_without_artifacts_allow_only_read_file(tmp_path):
     p = mp.parse(BASE + "modules: {attachments: false, artifacts: false}\n")
     allow = tuple(mp.to_env(p, tmp_path, {})["MICRO_TOOL_ALLOWLIST"].split(","))
     assert not allowlisted("read_file", allow)
+
+
+def test_reasoning_requires_explicit_model_and_rejects_wildcard(tmp_path, monkeypatch):
+    from chai_host import config as engine_config
+
+    # Office profile does not emit wildcard reasoning env vars; AI Gateway owns flow control.
+    p = mp.load(ROOT / "profiles" / "office")
+    env = mp.to_env(p, tmp_path, {})
+    assert "CHAI_REASONING_MODELS" not in env
+    assert env["CHAI_MAX_TOKENS"] == "32768"
+
+    # Profile schema/validation rejects wildcard '*' in reasoning.models.
+    with pytest.raises(mp.ProfileError):
+        mp.parse(BASE + "reasoning: {delivery: effort, modes: [default, high], models: ['*']}\n")
+
+    for key in ("GATEWAY_REASONING_MODELS", "GATEWAY_REASONING_MODES", "GATEWAY_REASONING_DELIVERY",
+                "CHAI_REASONING_MODELS", "CHAI_REASONING_MODES", "CHAI_REASONING_DELIVERY", "CHAI_REASONING_DEFAULT"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("CHAI_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("CHAI_PROVIDER", "gateway")
+    monkeypatch.setenv("GATEWAY_BASE_URL", "http://127.0.0.1:8770/v1")
+    monkeypatch.setenv("GATEWAY_MODEL", "any-runtime-model-id")
+
+    # Even if '*' is manually injected into env, _reasoning must NOT match arbitrary models.
+    monkeypatch.setenv("CHAI_REASONING_DELIVERY", "effort")
+    monkeypatch.setenv("CHAI_REASONING_MODES", "default,off,low,medium,high")
+    monkeypatch.setenv("CHAI_REASONING_MODELS", "*")
+    cap = engine_config._reasoning("gateway", "openai", "any-runtime-model-id")
+    assert cap["supported"] is False
+
+    # Explicit concrete model ID enables reasoning control (including 'off').
+    monkeypatch.setenv("GATEWAY_REASONING_MODELS", "explicit-model-v1")
+    monkeypatch.setenv("CHAI_REASONING_DEFAULT", "off")
+    cap_unlisted = engine_config._reasoning("gateway", "openai", "other-model")
+    assert cap_unlisted["supported"] is False
+    cap_listed = engine_config._reasoning("gateway", "openai", "explicit-model-v1")
+    assert cap_listed["supported"] is True
+    assert cap_listed["delivery"] == "effort"
+    assert cap_listed["options"] == ["default", "off", "low", "medium", "high"]
+    assert cap_listed["default"] == "off"
+
+
+def test_sync_gateway_limits_from_models_endpoint(monkeypatch):
+    import httpx
+
+    sys.path.insert(0, str(ROOT / "apps" / "backend"))
+    from micro_backend import app as backend_app
+
+    class _FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "data": [
+                    {"id": "micro-agent", "context_length": 131072, "max_output_tokens": 32768},
+                ]
+            }
+
+    captured = {}
+
+    class _FakeClient:
+        def __init__(self, **kwargs):
+            captured["kwargs"] = kwargs
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, headers=None):
+            captured["url"] = url
+            captured["headers"] = headers
+            return _FakeResponse()
+
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    monkeypatch.setenv("CHAI_PROVIDER", "gateway")
+    monkeypatch.setenv("GATEWAY_BASE_URL", "http://127.0.0.1:8770/v1")
+    monkeypatch.setenv("GATEWAY_MODEL", "micro-agent")
+    monkeypatch.setenv("GATEWAY_API_KEY", "test-key")
+    monkeypatch.delenv("GATEWAY_SOCKET", raising=False)
+    monkeypatch.delenv("AI_GATEWAY_SOCKET", raising=False)
+    monkeypatch.delenv("GATEWAY_CONTEXT_TOKENS", raising=False)
+    monkeypatch.delenv("CHAI_MAX_TOKENS", raising=False)
+
+    env: dict[str, str] = {}
+    backend_app._sync_gateway_limits(env)
+
+    assert captured["url"] == "http://127.0.0.1:8770/v1/models"
+    assert captured["headers"] == {"Authorization": "Bearer test-key"}
+    assert backend_app.os.environ["GATEWAY_CONTEXT_TOKENS"] == "131072"
+    assert backend_app.os.environ["CHAI_MAX_TOKENS"] == "32768"
+    assert env["GATEWAY_CONTEXT_TOKENS"] == "131072"
+    assert env["CHAI_MAX_TOKENS"] == "32768"
+
+
+def test_contract_accepts_reasoning_off():
+    sys.path.insert(0, str(ROOT / "packages" / "agent-contract"))
+    from contract import validate
+
+    assert validate("AgentRun", {"message": "hi", "reasoning": "off"}) == []

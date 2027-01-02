@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "micro-backend"
+version = "0.1.0"
+description = "CDEPilot0002 Micro Agent backend adapter over chai-host"
+requires-python = ">=3.11"
+dependencies = [
+    "chai-host",
+    "micro-profile",
+    "micro-agent-contract",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "uvicorn>=0.30",
+    "websockets>=12.0",
+]
+
+[tool.setuptools]
+packages = ["micro_backend"]
