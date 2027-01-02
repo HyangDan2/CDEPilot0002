@@ -1,6 +1,9 @@
 # Micro Agent 사용 및 커스터마이징 안내서
 
-Micro Agent R1.0 (1.0.0-rc.3, 계약 버전 1.1.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
+Micro Agent R1.0 (1.0.0-rc.3, 계약 버전 1.2.0) 기준입니다. 이 문서는 설치, 실행, 설정, 그리고 Agent Profile로 새 제품을 만드는 방법을 다룹니다. 구조와 업스트림 계보는 `ARCHITECTURE_AND_UPSTREAM.md`, 검증 결과와 PO UAT 절차는 `RELEASE_QA_AND_UAT_REPORT.md`를 보세요.
+
+> [!NOTE]
+> 현재 계약 버전은 [`packages/agent-contract/CONTRACT_VERSION`](../packages/agent-contract/CONTRACT_VERSION) `1.2.0`이며, Option 2 Zero-Patch `vendor/chai/` 소비(`CDEPilot0002#6`, `#7`) 및 `hd2-mcp` 동적 게이트웨이 프로필 동기화(`POST /v1/profiles/refresh`, `X-Office-Session`, [`docs/design/dynamic-mcp-gateway-profiles.md`](design/dynamic-mcp-gateway-profiles.md))가 반영되어 있습니다.
 
 ## 1. 배포본 종류
 
@@ -155,6 +158,7 @@ my-agent/
 | `system_prompt` 또는 `system_prompt_file` | 시스템 프롬프트(직접 또는 같은 폴더의 파일) |
 | `provider.name`, `provider.model`, `provider.base_url` | 기본 Provider. **키는 넣을 수 없습니다** |
 | `modules.*` | 기능 켜고 끄기: attachments, artifacts, sessions, mcp, workspace, memory, subagents, skills. 엔진이 지원하지 않는 기능을 켜면 검증 오류 |
+| `modules.sessions` | 기본 `false`: 화면을 열 때마다 새 대화로 시작하고 대화를 저장하지 않습니다. `true`면 대화 기록을 디스크에 저장하고 이어서 엽니다 |
 | `tools.allow` | 허용 도구 목록. `mcpilot_*` 같은 패턴, `!이름`으로 제외 가능. 목록에 없는 도구는 실행 단계에서 차단됩니다 |
 | `tools.approval_required` | 실행 전에 사용자 승인이 필요한 도구 |
 | `mcp.servers` | MCP 서버 프리셋. `${ENV}` 형태로 경로를 넣을 수 있고, 비밀값은 환경변수나 설정 화면으로만 전달 |
@@ -216,3 +220,28 @@ my-agent/
 | 데스크톱 창이 비어 있음 | WebView2 런타임 설치 여부 |
 | macOS: "확인되지 않은 개발자" 또는 "손상되었기 때문에 열 수 없습니다" | 서명·공증이 없는 빌드라서입니다. 2.1a의 `xattr -dr com.apple.quarantine` 명령을 실행 |
 | macOS: 앱이 바로 꺼짐 | 앱 경로 중간에 심볼릭 링크가 있으면 실행되지 않습니다(Tauri 보안 검사). 응용 프로그램 폴더처럼 링크가 없는 위치로 옮겨 실행 |
+
+## 열린 화면의 MCP Server에 연결하기 (`transport: page`)
+
+웹 앱이 자기 페이지 안에서 MCP Server를 실행하고, 화면에 열린 문서를 도구로 제공할 수 있다. 연결은 페이지가 열지만
+MCP 역할은 그대로다. 페이지가 Server, Micro Agent 백엔드가 Client다.
+
+```yaml
+modules: {mcp: true}
+tools:
+  allow: ["office_*"]
+mcp:
+  servers:
+    office: {transport: page}
+```
+
+1. 페이지가 `POST /v1/page`로 `page_id`와 1회용 `ticket`(60초)을 받는다. 다시 연결할 때는 같은 `page_id`를 보낸다.
+2. 페이지가 `WS /v1/page/ws`를 서브프로토콜 `mcp`, `ticket.<ticket>`로 연다. 메시지는 텍스트 프레임 하나에 JSON-RPC 하나, 최대 1 MiB다.
+3. 채팅 화면이 첫 메시지 전에 `POST /v1/page/bind`로 대화를 페이지에 묶는다. 묶인 대화만 그 페이지의 도구를 본다.
+
+- 도구 이름이 `<서버 이름>_`으로 시작하지 않으면 앞에 붙인다.
+- `readOnlyHint: true`인 도구만 자동 실행한다. 나머지는 표시가 없어도 승인을 받는다.
+- 연결이 호출 중에 끊기면 모델에 `CONNECTION_LOST`를 알리고 다시 실행하지 않는다.
+- 페이지 주소가 백엔드와 다르면 `MICRO_PAGE_ORIGINS`에 허용할 주소를 쉼표로 적는다.
+
+stdio와 원격 MCP Server도 대화마다 세션 하나를 유지한다. 30분 동안 쓰지 않으면 닫는다.

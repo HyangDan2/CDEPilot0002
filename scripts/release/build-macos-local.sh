@@ -25,7 +25,6 @@ VENV="$R/.var/macos-build-venv"
 "$VENV/bin/python" -m pip install -q -r apps/backend/requirements.txt "pyinstaller==6.16.0"
 export PYTHONUTF8=1
 
-"$VENV/bin/python" scripts/sync-upstream/lineage.py verify
 npm --prefix apps/web ci --no-audit --no-fund && npm --prefix apps/web run build
 npm ci --prefix packages/mcpilot-build --no-audit --no-fund
 node packages/mcpilot-build/build.mjs runtime/mcpilot

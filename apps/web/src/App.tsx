@@ -1,13 +1,13 @@
 /**
  * Micro Agent web shell: compact, monochrome, responsive.
  * Header (title, profile, provider state) · chat · history drawer · settings sheet.
- * Runtime per thread: useLocalRuntime + the vendored CHAI adapter, remounted by key on thread change.
+ * Runtime per thread: useLocalRuntime + the internalized engine adapter, remounted by key on thread change.
  */
 import { AssistantRuntimeProvider, useLocalRuntime, type ThreadMessageLike } from "@assistant-ui/react";
-import { Download, History, Plus, Settings as Cog, X } from "lucide-react";
+import { Download, History, Plus, RefreshCw, Settings as Cog, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { createChaiAdapter, type RunObservation } from "./chai/adapter";
+import { createAgentAdapter, type RunObservation } from "@hd2lab/chai-web/adapter";
 import {
   fileUrl,
   listFiles,
@@ -16,14 +16,27 @@ import {
   MAX_ATTACHMENTS,
   readAttachment,
   resumeThread,
-  type ChaiAttachment,
+  type AgentAttachment,
   type FileEntry,
   type PendingApproval,
   type SessionInfo,
-} from "./chai/client";
-import { DECISION_LABELS } from "./chai/approvals";
-import { getHealth, type Health } from "./chai/sse";
-import { downloadUrl, getCapabilities, getProfile, profileLogoUrl, type ActiveProfile, type Capabilities } from "./micro/api";
+} from "@hd2lab/chai-web/client";
+import { DECISION_LABELS } from "@hd2lab/chai-web/approvals";
+import { getHealth, type Health } from "@hd2lab/chai-web/sse";
+import {
+  bindPage,
+  downloadUrl,
+  embeddingPage,
+  getCapabilities,
+  getProfile,
+  listProfiles,
+  profileLogoUrl,
+  refreshProfiles,
+  type ActiveProfile,
+  type Capabilities,
+  type ProfileEntry,
+} from "./micro/api";
+import { getSelectedProfile, setSelectedProfile } from "./micro/basePath";
 import { Chat } from "./micro/Chat";
 import { Settings } from "./micro/Settings";
 import { checkReadiness, type Readiness } from "./micro/readiness";
@@ -47,9 +60,10 @@ function storedThread(): string | null {
     return null;
   }
 }
-function storeThread(id: string) {
+function storeThread(id: string | null) {
   try {
-    localStorage.setItem(THREAD_KEY, id);
+    if (id) localStorage.setItem(THREAD_KEY, id);
+    else localStorage.removeItem(THREAD_KEY);
   } catch {
     /* storage blocked */
   }
@@ -57,12 +71,23 @@ function storeThread(id: string) {
 
 const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? p;
 
+function formatProfileOption(p: ProfileEntry): string {
+  if (p.source === "gateway") {
+    return typeof p.tools_count === "number" ? `${p.name} (MCP · ${p.tools_count})` : `${p.name} (MCP)`;
+  }
+  return p.name;
+}
+
 function SessionView(props: {
   threadId: string;
   initialMessages: ThreadMessageLike[] | null;
   profile: ActiveProfile | null;
-  attachments: ChaiAttachment[];
-  getAttachments: () => ChaiAttachment[];
+  attachments: AgentAttachment[];
+  getAttachments: () => AgentAttachment[];
+  getReasoning: () => string;
+  reasoning: string;
+  reasoningOptions: string[];
+  onReasoningChange: (value: string) => void;
   onAttach: (files: FileList | null) => void;
   onRemoveAttachment: (name: string) => void;
   onRunStarted: () => void;
@@ -72,11 +97,12 @@ function SessionView(props: {
 }) {
   const adapter = useMemo(
     () =>
-      createChaiAdapter({
+      createAgentAdapter({
         getThreadId: () => props.threadId,
         getProvider: () => undefined, // server default (settings); keeps one source of truth
         getWorkspaceId: () => null,
         getAttachments: props.getAttachments,
+        getReasoning: props.getReasoning,
         onRunStarted: props.onRunStarted,
         onObservation: props.onObservation,
       }),
@@ -97,6 +123,9 @@ function SessionView(props: {
         attachments={props.attachments}
         onAttach={props.onAttach}
         onRemoveAttachment={props.onRemoveAttachment}
+        reasoning={props.reasoning}
+        reasoningOptions={props.reasoningOptions}
+        onReasoningChange={props.onReasoningChange}
         observation={props.observation}
         artifacts={
           artifacts.length ? (
@@ -127,7 +156,7 @@ export default function App() {
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [bootError, setBootError] = useState("");
-  const [threadId, setThreadId] = useState<string>(() => storedThread() ?? newId());
+  const [threadId, setThreadId] = useState<string>(newId);
   const [initial, setInitial] = useState<ThreadMessageLike[] | null>(null);
   const [pending, setPending] = useState<PendingApproval[]>([]);
   const [ready, setReady] = useState(false);
@@ -136,12 +165,18 @@ export default function App() {
   const [drawer, setDrawer] = useState(false);
   const [settings, setSettings] = useState(false);
   const [files, setFiles] = useState<FileEntry[]>([]);
-  const [attachments, setAttachments] = useState<ChaiAttachment[]>([]);
-  const attachRef = useRef<ChaiAttachment[]>([]);
+  const [attachments, setAttachments] = useState<AgentAttachment[]>([]);
+  const attachRef = useRef<AgentAttachment[]>([]);
   attachRef.current = attachments;
+  const [reasoning, setReasoning] = useState<string>("default");
+  const reasoningRef = useRef<string>("default");
+  reasoningRef.current = reasoning;
+  const getReasoning = useCallback(() => reasoningRef.current, []);
   const [obs, setObs] = useState<RunObservation | null>(null);
   const [notice, setNotice] = useState("");
   const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [profiles, setProfiles] = useState<ProfileEntry[]>([]);
+  const [refreshingProfiles, setRefreshingProfiles] = useState(false);
 
   const mods = profile?.modules ?? {};
   const flash = useCallback((m: string) => {
@@ -151,29 +186,37 @@ export default function App() {
 
   const refreshHealth = useCallback(() => getHealth().then(setHealth).catch(() => setHealth(null)), []);
 
-  // Boot: profile, capabilities, health. Theme: saved choice wins over the profile default.
+  const applyActiveProfile = useCallback((p: ActiveProfile, c: Capabilities) => {
+    setLocale(p.ui?.locale);
+    setProfile(p);
+    if (p.ui?.logo) {
+      void profileLogoUrl().then((url) => {
+        if (!url) return setLogo(null);
+        setLogo(url);
+        const icon = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+        if (icon) icon.href = url;
+      });
+    } else {
+      setLogo(null);
+    }
+    setCaps(c);
+    if (!savedTheme() && p.ui?.theme) applyTheme(p.ui.theme);
+    document.title = p.ui?.title ?? p.name ?? "Micro Agent";
+    document.documentElement.dataset.density = p.ui?.density ?? "compact";
+  }, []);
+
+  // Boot: profile, capabilities, profiles list, health. Theme: saved choice wins over the profile default.
   useEffect(() => {
     Promise.all([getProfile(), getCapabilities()])
-      .then(([p, c]) => {
-        setLocale(p.ui?.locale);
-        setProfile(p);
-        if (p.ui?.logo)
-          void profileLogoUrl().then((url) => {
-            if (!url) return;
-            setLogo(url);
-            const icon = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
-            if (icon) icon.href = url;
-          });
-        setCaps(c);
-        if (!savedTheme() && p.ui?.theme) applyTheme(p.ui.theme);
-        document.title = p.ui?.title ?? p.name ?? "Micro Agent";
-        document.documentElement.dataset.density = p.ui?.density ?? "compact";
-      })
+      .then(([p, c]) => applyActiveProfile(p, c))
       .catch((e: Error) => setBootError(e.message));
+    listProfiles()
+      .then((r) => setProfiles(r.profiles))
+      .catch(() => undefined);
     void refreshHealth();
     // FIX-02: confirm the native bridge once, independent of chat, and keep the failing layer.
     void checkReadiness().then(setReadiness);
-  }, [refreshHealth]);
+  }, [applyActiveProfile, refreshHealth]);
 
   const refreshSessions = useCallback(() => {
     if (mods.sessions === false) return;
@@ -189,12 +232,22 @@ export default function App() {
   );
 
   const openThread = useCallback(
-    async (id: string) => {
+    async (id: string, restore = true) => {
       setReady(false);
       setObs(null);
       setAttachments([]);
-      storeThread(id);
+      storeThread(mods.sessions === false ? null : id);
       setThreadId(id);
+      const page = embeddingPage();
+      if (page) await bindPage(page, id).catch((e: Error) => setBootError(e.message));
+      if (!restore) {
+        setInitial(null);
+        setPending([]);
+        setFiles([]);
+        setMount((n) => n + 1);
+        setReady(true);
+        return;
+      }
       try {
         const loaded = await loadThread(id);
         setInitial(loaded.messages.length ? loaded.messages : null);
@@ -207,31 +260,99 @@ export default function App() {
       setMount((n) => n + 1);
       setReady(true);
     },
-    [refreshFiles],
+    [refreshFiles, mods.sessions],
   );
 
   useEffect(() => {
     if (!profile) return;
-    void openThread(threadId);
+    // sessions off: every page load is a new conversation, whatever an earlier version stored
+    const saved = mods.sessions === false ? null : storedThread();
+    void openThread(saved ?? threadId, saved !== null);
     refreshSessions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile]);
 
   const newChat = () => {
     setDrawer(false);
-    void openThread(newId());
+    void openThread(newId(), false);
   };
 
-  // When a run settles, pick up artifacts and session titles.
+  const switchProfile = useCallback(
+    async (nextId: string) => {
+      if (!nextId || nextId === profile?.id) return;
+      setSelectedProfile(nextId);
+      setReady(false);
+      setBootError("");
+      setDrawer(false);
+      const nextThread = newId();
+      storeThread(null);
+      setThreadId(nextThread);
+      setAttachments([]);
+      setInitial(null);
+      setPending([]);
+      setFiles([]);
+      setObs(null);
+      setMount((n) => n + 1);
+      try {
+        const [p, c, list] = await Promise.all([
+          getProfile(),
+          getCapabilities(),
+          listProfiles().catch(() => null),
+        ]);
+        if (list) setProfiles(list.profiles);
+        applyActiveProfile(p, c);
+        void refreshHealth();
+        flash(t("{name} 프로필로 전환했습니다", { name: p.ui?.title ?? p.name ?? nextId }));
+      } catch (e) {
+        setBootError((e as Error).message);
+      }
+    },
+    [applyActiveProfile, flash, profile?.id, refreshHealth],
+  );
+
+  const handleRefreshProfiles = useCallback(async () => {
+    setRefreshingProfiles(true);
+    try {
+      const r = await refreshProfiles();
+      setProfiles(r.profiles);
+      flash(t("프로필 목록을 새로고침했습니다"));
+    } catch (e) {
+      flash((e as Error).message);
+    } finally {
+      setRefreshingProfiles(false);
+    }
+  }, [flash]);
+
+  // The embedding page came back under a new id (the backend restarted): its old conversation is gone.
+  useEffect(() => {
+    const rebind = () => {
+      setBootError("");
+      void openThread(newId(), false);
+    };
+    window.addEventListener("hashchange", rebind);
+    return () => window.removeEventListener("hashchange", rebind);
+  }, [openThread]);
+
+  // When a run settles, pick up artifacts/session titles and notify host frame if embedded.
   const onObservation = useCallback(
     (o: RunObservation) => {
       setObs(o);
       if (o.phase === "complete" || o.phase === "error" || o.phase === "cancelled") {
         refreshFiles(threadId);
         refreshSessions();
+        if (typeof window !== "undefined" && window.parent && window.parent !== window) {
+          try {
+            window.parent.postMessage(
+              { schema: "hd2lab.agent.v1", type: "agent:turn-end", profile: profile?.id ?? "", status: o.phase },
+              window.location.origin,
+            );
+          } catch {
+            /* ignore cross-origin parent */
+          }
+        }
       }
     },
-    [threadId, refreshFiles, refreshSessions],
+    [threadId, refreshFiles, refreshSessions, profile?.id],
   );
 
   const onAttach = async (list: FileList | null) => {
@@ -255,6 +376,16 @@ export default function App() {
   const decidePending = async (decision: string) => {
     try {
       await resumeThread(threadId, decision);
+      if (decision === "approve" && typeof window !== "undefined" && window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage(
+            { schema: "hd2lab.agent.v1", type: "agent:tool-result", profile: profile?.id ?? "", decision },
+            window.location.origin,
+          );
+        } catch {
+          /* ignore */
+        }
+      }
     } catch (e) {
       flash((e as Error).message);
     }
@@ -262,7 +393,28 @@ export default function App() {
   };
 
   const active = health?.providers.find((p) => p.name === health.active_provider);
+  const reasoningCap = active?.reasoning;
+  const reasoningOptions = reasoningCap?.supported && reasoningCap.options.length > 1 ? reasoningCap.options : [];
   const title = profile?.ui?.title ?? profile?.name ?? "Micro Agent";
+  const embedded = Boolean(embeddingPage());
+  const switcherProfiles = useMemo(() => {
+    const mountedValid = profiles.filter((p) => p.valid && p.mounted === true);
+    if (mountedValid.length > 0) return mountedValid;
+    const activeFromList = profiles.find((p) => p.id === profile?.id && p.valid);
+    if (activeFromList) return [activeFromList];
+    if (profile) {
+      return [{ id: profile.id, name: profile.name, source: "bundled" as const, valid: true, mounted: true }];
+    }
+    return [];
+  }, [profiles, profile]);
+
+  useEffect(() => {
+    if (!reasoningCap?.supported || reasoningCap.options.length <= 1) {
+      setReasoning("default");
+    } else if (!reasoningCap.options.includes(reasoningRef.current)) {
+      setReasoning(reasoningCap.default || "default");
+    }
+  }, [reasoningCap]);
 
   return (
     <div className="app">
@@ -275,7 +427,34 @@ export default function App() {
         <div className="bar__title">
           {logo ? <img className="bar__logo" src={logo} alt="" width={18} height={18} data-testid="profile-logo" /> : null}
           <strong>{title}</strong>
-          {profile ? (
+          {!embedded ? (
+            <div className="bar__profile">
+              <select
+                className="bar__profile-select"
+                data-testid="profile-switcher"
+                aria-label={t("프로필 전환")}
+                value={profile?.id ?? getSelectedProfile() ?? ""}
+                onChange={(e) => void switchProfile(e.target.value)}
+              >
+                {switcherProfiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {formatProfileOption(p)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="icon-btn"
+                data-testid="profile-refresh"
+                aria-label={t("프로필 목록 새로고침")}
+                title={t("프로필 목록 새로고침")}
+                disabled={refreshingProfiles}
+                onClick={() => void handleRefreshProfiles()}
+              >
+                <RefreshCw size={14} className={refreshingProfiles ? "spin" : undefined} aria-hidden />
+              </button>
+            </div>
+          ) : profile ? (
             <span className="badge" data-testid="profile-badge" title={profile.description ?? ""}>
               {profile.id}
             </span>
@@ -351,6 +530,10 @@ export default function App() {
             profile={profile}
             attachments={attachments}
             getAttachments={() => attachRef.current}
+            getReasoning={getReasoning}
+            reasoning={reasoning}
+            reasoningOptions={reasoningOptions}
+            onReasoningChange={setReasoning}
             onAttach={(f) => void onAttach(f)}
             onRemoveAttachment={(n) => setAttachments((a) => a.filter((x) => x.name !== n))}
             onRunStarted={() => setAttachments([])}
@@ -410,6 +593,8 @@ export default function App() {
           onClose={() => setSettings(false)}
           onSaved={() => void refreshHealth()}
           onNotice={flash}
+          onSwitchProfile={(id) => void switchProfile(id)}
+          onProfilesUpdated={setProfiles}
         />
       ) : null}
     </div>

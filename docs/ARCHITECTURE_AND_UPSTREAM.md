@@ -1,6 +1,6 @@
 # Micro Agent 아키텍처와 업스트림 계보
 
-WO-MA-R10-0001 Rev.01 · 제품 버전 1.0.0-rc.2 · 계약 버전 1.1.0
+WO-MA-R10-0001 Rev.01 · 제품 버전 1.0.0-rc.2 · 계약 버전 1.2.0
 
 이 문서는 엔진 선정 근거(ADR), 시스템 구조, 업스트림 계보와 패치, 공통 계약, 보안 모델, 업스트림 갱신 절차를 한곳에 둔다. 메타데이터의 원본은 `upstream/manifest.json`이며, 이 문서는 그 설명이다.
 
@@ -115,12 +115,13 @@ MCPilot0001은 엔진이 아니라 MCP 도구 서버다. 에이전트 루프는 
 
 ## 4. 공통 계약 (SSoT)
 
-`packages/agent-contract/` · `CONTRACT_VERSION` 1.1.0
+`packages/agent-contract/` · `CONTRACT_VERSION` 1.2.0
 
 | 버전 | 시점 | 변경 |
 |---|---|---|
 | 1.0.0 | Phase 00 동결 | 최초 계약 |
 | 1.1.0 | Phase 03 | 추가형만: `AgentProfile.ui.locale`(ko-KR/en-US), `AgentProfile.ui.logo`(프로필 폴더 내 svg/png, 256KB 이하), `GET /v1/profile/logo`. 1.0.0 프로필과 이벤트는 그대로 유효(QA-18 단위 테스트) |
+| 1.2.0 | 2026-12-25 / Option 2 | 추가형: `McpServer.transport: page`(`POST /v1/page`, `POST /v1/page/bind`, `WS /v1/page/ws`), `hd2-mcp` 동적 게이트웨이 프로필 동기화(`POST /v1/profiles/refresh`, `X-Office-Session`, [`dynamic-mcp-gateway-profiles.md`](design/dynamic-mcp-gateway-profiles.md)), Option 2 Zero-Patch `vendor/chai/` 소비(`CDEPilot0002#6`, `#7`) |
 
 - `agent-contract.schema.json`: Message, Session, Attachment, Artifact, AgentRun, StreamEvent(7종), ToolCall/ToolResult, ApprovalRequest, ResumeRequest, Cancellation, Error, Capability, ProviderSettings, McpServer, AgentProfile.
 - `endpoints.json`: 엔드포인트와 요청·응답 타입, 모듈 소속.

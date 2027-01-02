@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "micro-agent-contract"
+version = "0.1.0"
+description = "Micro Agent common wire contract schema and validation helpers"
+requires-python = ">=3.11"
+dependencies = [
+    "jsonschema>=4.20",
+]
+
+[tool.setuptools]
+py-modules = ["contract"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+"*" = ["agent-contract.schema.json", "endpoints.json", "CONTRACT_VERSION"]

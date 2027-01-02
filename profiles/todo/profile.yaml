@@ -1,0 +1,63 @@
+# HD2Todo Agent: manages the chairman's HD2Todo workspace via the shared hd2-mcp (MCPilot0001) router.
+schema: micro-agent-profile/v1
+id: todo
+name: Todo Agent
+description: Manages HD2Todo tasks, subtasks, current-page items, and views through hd2-mcp router for authenticated HD2Todo users (crew, admiral, chairman).
+system_prompt_file: system.md
+provider:
+  name: hd2todo
+  base_url: http://localhost/v1
+  model: hd2todo
+modules:
+  attachments: false
+  artifacts: false
+  sessions: false
+  mcp: true
+  workspace: false
+  memory: false
+  subagents: false
+  skills: false
+tools:
+  allow: ["todo_*", "mail_*"]
+  approval_required:
+    - todo_task_create
+    - todo_task_complete
+    - todo_task_update
+    - todo_subtask_mutate
+    - todo_task_delete
+    - todo_workspace_control
+    - mail_send_self
+    - mail_send
+    - mail_schedule_once
+    - mail_schedule_cancel
+mcp:
+  servers:
+    todo:
+      transport: streamable_http
+      url: ${HD2_MCP_TODO_URL}
+      headers:
+        Authorization: ${HD2_MCP_AUTH_HEADER}
+limits:
+  max_steps: 30
+  max_tokens: 16384
+  request_timeout_s: 180
+reasoning:
+  delivery: effort
+  modes: [default, "off", low, medium, high]
+  default: default
+security:
+  shell: false
+  filesystem: none
+  allow_settings_edit: false
+  allowed_roles: [crew, admiral, chairman]
+ui:
+  title: Todo Agent
+  logo: logo.svg
+  locale: ko-KR
+  density: compact
+  theme: system
+  welcome: 할 일 정리나 현재 페이지 업무 처리를 도와드릴까요?
+  suggestions:
+    - 내 업무 리스트업 하고 카테고리별로 요약해 줘
+    - 현재 페이지에 보이는 미완료 항목들 완료 처리해 줘
+    - 지연된 업무만 우선순위 순으로 보여 줘

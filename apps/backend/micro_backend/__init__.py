@@ -1,6 +1,6 @@
-"""CDEPilot0002 Micro Agent backend: lifecycle + configuration adapter around the upstream CHAI engine.
+"""CDEPilot0002 Micro Agent backend: lifecycle + configuration adapter around the installed chai_host engine.
 
-It does not implement an agent loop, tool dispatch or context management (AC-03/AC-04): every
-run is executed by the vendored upstream ``chai_host`` (Deep Agents / LangGraph).
+It keeps agent loop, tool dispatch, and context management isolated inside ``chai_host``
+(Deep Agents / LangGraph).
 """
 __version__ = "B0.0"

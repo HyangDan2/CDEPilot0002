@@ -22,6 +22,8 @@ def bundle(tmp_path_factory):
     js = out / "client-e2e.js"
     mjs = out / "client-e2e.mjs"
     js.rename(mjs)
+    # Vite SSR externalizes @hd2lab/chai-web; expose apps/web/node_modules for Node ESM resolution.
+    (out / "node_modules").symlink_to(WEB / "node_modules", target_is_directory=True)
     return mjs
 
 

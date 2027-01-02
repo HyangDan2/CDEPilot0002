@@ -1,13 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Micro Agent sidecar / headless binary (PyInstaller onedir). Adapted from CHAI chai-host.spec.
+"""Micro Agent sidecar / headless binary (PyInstaller onedir).
 
 Layout inside the bundle (_internal/) mirrors the repository, so paths.resources_root() works unchanged:
-  packages/common-engine/chai_host/*.py   vendored engine (source, lineage-auditable in the bundle)
   packages/profile-manager/micro_profile  Agent Profile manager (source)
   packages/agent-contract/                contract schema + helpers (source)
   profiles/                               reference Agent Profiles
   apps/web/dist/                          compact web UI (served same-origin)
-  upstream/manifest.json, upstream/licenses/
+  docs/THIRD-PARTY-NOTICES.md
   runtime/mcpilot/, runtime/node/            bundled MCP server (MCPilot0001) and the Node.js that runs it
 Third-party dependencies are collected by analysing a probe that imports those packages; the product
 modules themselves are then dropped from the archive so the source copies above are the ones executed.
@@ -20,7 +19,7 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 HERE = Path(SPECPATH)
 ROOT = HERE.parents[2]
 PKG = ROOT / "packages"
-OWN = ("chai_host", "micro_profile", "contract")
+OWN = ("micro_profile", "contract")
 
 METADATA = (
     "deepagents", "langchain", "langchain-core", "langchain-openai", "langchain-ollama", "langchain-mcp-adapters",
@@ -50,12 +49,13 @@ def tree(src: Path, dest: str, patterns=("*",)):
 
 
 datas = safe_metadata()
-datas += tree(PKG / "common-engine" / "chai_host", "packages/common-engine/chai_host", ("*.py",))
 datas += tree(PKG / "profile-manager" / "micro_profile", "packages/profile-manager/micro_profile", ("*.py",))
 datas += tree(PKG / "agent-contract", "packages/agent-contract", ("*.py", "*.json", "CONTRACT_VERSION"))
 datas += tree(ROOT / "profiles", "profiles")
-datas += tree(ROOT / "upstream" / "licenses", "upstream/licenses")
-datas += [(str(ROOT / "upstream" / "manifest.json"), "upstream")]
+if (ROOT / "docs" / "THIRD-PARTY-NOTICES.md").is_file():
+    datas += [(str(ROOT / "docs" / "THIRD-PARTY-NOTICES.md"), "docs")]
+if (ROOT / "vendor" / "manifest.json").is_file():
+    datas += [(str(ROOT / "vendor" / "manifest.json"), "vendor")]
 web = ROOT / "apps" / "web" / "dist"
 if not (web / "index.html").is_file():
     raise SystemExit("apps/web/dist missing: run `npm --prefix apps/web ci && npm --prefix apps/web run build` first")
@@ -72,7 +72,7 @@ for part, probe in (("mcpilot", "apps/server/dist/main.js"), ("node", "LICENSE")
     elif os.environ.get("MICRO_REQUIRE_RUNTIME") == "1":
         raise SystemExit(f"runtime/{part} missing: build it first (see apps/desktop/build/build-sidecar.sh)")
 
-hidden = collect_submodules("chai_host") + collect_submodules("micro_backend") + ["micro_profile", "contract"]
+hidden = collect_submodules("micro_backend") + collect_submodules("chai_host") + ["micro_profile", "contract"]
 hidden += [
     "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.loops.asyncio", "uvicorn.protocols.http.auto",
     "uvicorn.protocols.http.h11_impl", "uvicorn.protocols.websockets.auto",
@@ -82,7 +82,7 @@ hidden += [
 
 a = Analysis(
     [str(HERE / "sidecar_entry.py")],
-    pathex=[str(ROOT / "apps" / "backend"), str(PKG / "common-engine"), str(PKG / "profile-manager"),
+    pathex=[str(ROOT / "apps" / "backend"), str(PKG / "profile-manager"),
             str(PKG / "agent-contract")],
     binaries=[],
     datas=datas,

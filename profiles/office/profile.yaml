@@ -1,0 +1,48 @@
+# Office Agent: works on the document open in an HD2Lab Office page (PKPilot0026) and only while that page is open.
+# The page is the MCP server and owns the tools. Provider and model come from Settings or the environment.
+#
+# Supported LLM connection modes:
+# 1. AI Gateway 연결 모드 (provider: gateway, UDS `/run/hd2lab-ai-gateway/api.sock` or `/v1`):
+#    - AI Gateway server owns flow control: model routing, thinking/reasoning policy, fallback,
+#      and context/output token budgets (dynamically synced from `GET /v1/models` at startup).
+# 2. 직접 엔드포인트 연결 모드 (`nvidia`, `openai`, custom OpenAI-compatible):
+#    - Client configures Base URL, Model, API Key, generation limits, and explicit model-specific
+#      reasoning contracts (`{P}_REASONING_MODELS` with exact model IDs — never wildcard `*`).
+schema: micro-agent-profile/v1
+id: office
+name: Office Agent
+description: Reads and edits the document open on the Office screen. Every change needs an approval.
+system_prompt_file: system.md
+modules:
+  attachments: false       # reference files are attached to the Office window, not to the chat
+  artifacts: false
+  sessions: false          # every open starts a new conversation; nothing is saved
+  mcp: true
+  workspace: false
+  memory: false
+  subagents: false
+  skills: false
+tools:
+  allow: ["office_*"]
+mcp:
+  servers:
+    office:
+      transport: page
+limits:
+  max_steps: 40
+  max_tokens: 32768        # matches 128K/32K gateway route upper bound; synced dynamically via GET /v1/models
+  request_timeout_s: 180
+security:
+  shell: false
+  filesystem: none
+  allow_settings_edit: false
+ui:
+  title: Office Agent
+  logo: logo.svg
+  locale: ko-KR
+  density: compact
+  theme: system
+  welcome: 화면의 문서로 무엇을 할까요?
+  suggestions:
+    - 이 문서를 세 줄로 요약해 줘
+    - 참고 파일의 내용으로 이 양식을 채워 줘

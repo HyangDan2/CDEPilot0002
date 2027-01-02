@@ -1,17 +1,19 @@
 /**
  * Product-only endpoints served by the Micro Agent gateway (apps/backend/micro_backend/app.py).
- * Everything else goes through the vendored CHAI web adapter in ../chai.
+ * Everything else goes through the @hd2lab/chai-web client package.
  */
-import { authHeaders, promptForToken } from "../chai/auth";
+import { authHeaders, promptForToken } from "@hd2lab/chai-web/auth";
+import { apiUrl } from "./basePath";
+import { csrfFetch } from "./csrf";
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  let res = await fetch(path, authHeaders(init));
-  if (res.status === 401 && promptForToken()) res = await fetch(path, authHeaders(init));
+  const url = apiUrl(path);
+  let res = await csrfFetch(url, authHeaders(init));
+  if (res.status === 401 && promptForToken()) res = await csrfFetch(url, authHeaders(init));
   return res;
 }
 
-async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await call(path, init);
+async function parseJson<T>(res: Response): Promise<T> {
   const text = await res.text();
   if (!res.ok) {
     let detail = text.slice(0, 300);
@@ -24,6 +26,20 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return JSON.parse(text) as T;
 }
+
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  return parseJson<T>(await call(path, init));
+}
+
+/** The page this chat window is embedded in (`#page=<id>`), if any. It serves the tools of the conversation. */
+export const embeddingPage = (): string | null => new URLSearchParams(location.hash.slice(1)).get("page");
+
+export const bindPage = (pageId: string, threadId: string) =>
+  json<{ connected: boolean }>("/v1/page/bind", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ page_id: pageId, thread_id: threadId }),
+  });
 
 export type Modules = Record<string, boolean>;
 
@@ -52,9 +68,18 @@ export type ProfileEntry = {
   id: string;
   name: string;
   description?: string;
-  source: "user" | "bundled";
+  source: "user" | "bundled" | "gateway";
   valid: boolean;
+  mounted?: boolean;
+  revision?: number;
+  tools_count?: number;
   error?: string;
+};
+
+export type ProfilesResponse = {
+  active: string;
+  warnings: string[];
+  profiles: ProfileEntry[];
 };
 
 export type Capabilities = {
@@ -70,8 +95,13 @@ export type Capabilities = {
 
 export const getCapabilities = () => json<Capabilities>("/v1/capabilities");
 export const getProfile = () => json<ActiveProfile>("/v1/profile");
-export const listProfiles = () =>
-  json<{ active: string; warnings: string[]; profiles: ProfileEntry[] }>("/v1/profiles");
+export const listProfiles = () => json<ProfilesResponse>("/v1/profiles");
+
+export async function refreshProfiles(): Promise<ProfilesResponse> {
+  const res = await call("/v1/profiles/refresh", { method: "POST" });
+  if (res.status === 404 || res.status === 405) return listProfiles();
+  return parseJson<ProfilesResponse>(res);
+}
 
 export const selectProfile = (id: string) =>
   json<{ selected: string; restart_required: boolean }>("/v1/profile/select", {

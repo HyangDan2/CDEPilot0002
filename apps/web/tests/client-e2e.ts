@@ -1,13 +1,13 @@
 /**
  * UI client E2E (GATE 01 "Mock UI E2E", QA-11 contract side): drives the SAME modules the web UI uses
- * (createChaiAdapter, approvalStore, client/api helpers) against a running backend over HTTP/SSE.
+ * (createAgentAdapter, approvalStore, client/api helpers) against a running backend over HTTP/SSE.
  * No browser: rendering is out of scope here (PKG-09 / UAT-12). Usage:
  *   node client-e2e.mjs <base-url> <mock|real>
  * Prints one JSON line per check and exits 1 on the first failure.
  */
-import { createChaiAdapter, type RunObservation } from "../src/chai/adapter";
-import { approvalStore } from "../src/chai/approvals";
-import { listFiles, listSessions, loadThread } from "../src/chai/client";
+import { createAgentAdapter, type RunObservation } from "@hd2lab/chai-web/adapter";
+import { approvalStore } from "@hd2lab/chai-web/approvals";
+import { listFiles, listSessions, loadThread } from "@hd2lab/chai-web/client";
 import { getCapabilities, getProfile } from "../src/micro/api";
 
 const [base, kind] = process.argv.slice(2);
@@ -32,7 +32,7 @@ function check(name: string, ok: boolean, detail: unknown = "") {
 
 async function drive(text: string, threadId: string, abortAfterMs?: number) {
   const observations: RunObservation[] = [];
-  const adapter = createChaiAdapter({
+  const adapter = createAgentAdapter({
     getThreadId: () => threadId, getProvider: () => undefined, getWorkspaceId: () => null,
     onObservation: (o) => observations.push(o),
   });
@@ -75,8 +75,14 @@ const t4 = tid("cancel");
 const d = await drive(P.slow, t4, 1500);
 check("cancel_marks_incomplete", d.last.status.type === "incomplete" && d.obs.phase === "cancelled", d.last.status);
 
-const sessions = (await listSessions(50)).map((s: any) => s.thread_id);
-check("history_lists_sessions", sessions.includes(t1) && sessions.includes(t3), { count: sessions.length });
+if (kind === "real") {
+  // the bundled profile saves no conversations (modules.sessions: false)
+  const refused = await listSessions(50).then(() => false, () => true);
+  check("history_is_off", refused);
+} else {
+  const sessions = (await listSessions(50)).map((s: any) => s.thread_id);
+  check("history_lists_sessions", sessions.includes(t1) && sessions.includes(t3), { count: sessions.length });
+}
 
 const restored = await loadThread(t1);
 check("history_restores_thread", restored.messages.length >= 2 && restored.pending.length === 0,

@@ -1,0 +1,22 @@
+{
+  "schema": "cdepilot-vendor-manifest/v1",
+  "stage": "phase1-bridge",
+  "source_repository": "HyangDan2/QBPilot0001",
+  "source_commit_sha": "de49823-bridge",
+  "upstream_issue": "HyangDan2/QBPilot0001#4",
+  "tracking_issue": "HyangDan2/CDEPilot0002#6",
+  "artifacts": {
+    "chai_host": {
+      "package": "chai-host",
+      "version": "0.3.0.dev0+bridge",
+      "file": "chai_host-0.3.0.dev0+bridge-py3-none-any.whl",
+      "sha256": "3bc27376c66414800b0493da74ddece8c96f5ca011d6b9595c4793426df909cb"
+    },
+    "chai_web": {
+      "package": "@hd2lab/chai-web",
+      "version": "0.3.0-bridge.0",
+      "file": "hd2lab-chai-web-0.3.0-bridge.0.tgz",
+      "sha256": "5057596aadb4214c091e3ca44904aa135150a350007f3e05497340e5f69d5f35"
+    }
+  }
+}

@@ -27,14 +27,20 @@ def _free_port() -> int:
 def cmd_serve(a) -> int:
     import uvicorn
 
-    from .app import build
+    from .app import build, build_multi
 
     if a.host not in LOOPBACK and not os.environ.get("MICRO_API_TOKEN"):
         print("refusing to listen on a non-loopback address without MICRO_API_TOKEN", file=sys.stderr)
         return 2
-    app, ctx = build(a.profile, a.data_dir, "" if a.no_web else a.web_dir)
+    web_arg = "" if a.no_web else a.web_dir
+    if getattr(a, "profiles", None):
+        refs = [p.strip() for p in a.profiles.split(",") if p.strip()]
+        app, ctx = build_multi(refs, a.default_profile or a.profile, a.data_dir, web_arg)
+    else:
+        app, ctx = build(a.profile, a.data_dir, web_arg)
     port = a.port or int(os.environ.get("CHAI_HOST_PORT", "8787"))
-    logging.getLogger("micro_backend").info("profile=%s data=%s port=%s", ctx["profile"].id, ctx["data"], port)
+    logging.getLogger("micro_backend").info("profile=%s profiles=%s data=%s port=%s",
+                                            ctx["profile"].id, ctx.get("profiles", [ctx["profile"].id]), ctx["data"], port)
     server = uvicorn.Server(uvicorn.Config(app, host=a.host, port=port, log_level=a.log_level, access_log=False))
     if os.environ.get("CHAI_PRODUCT", "").strip().upper() == "CHAI":
         # Desktop sidecar lifecycle (same contract as CHAI host_entry.py): the shell owns our stdin;
@@ -191,7 +197,8 @@ def main(argv=None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="start the backend (serves the web UI when bundled)")
-    s.add_argument("--profile"); s.add_argument("--data-dir"); s.add_argument("--web-dir")
+    s.add_argument("--profile"); s.add_argument("--profiles"); s.add_argument("--default-profile")
+    s.add_argument("--data-dir"); s.add_argument("--web-dir")
     s.add_argument("--no-web", action="store_true")
     s.add_argument("--host", default=os.environ.get("CHAI_HOST_BIND", "127.0.0.1"))
     s.add_argument("--port", type=int); s.add_argument("--log-level", default="info")

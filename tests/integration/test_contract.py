@@ -73,6 +73,9 @@ def test_multi_turn_session_restore(backend):
         assert validate("ThreadState", state) == []
         texts = [p.get("text", "") for m in state["messages"] for p in m["parts"]]
         assert any("turn one" in t for t in texts) and any("turn two" in t for t in texts)
+        if backend.name == "real":  # the bundled profile saves no conversations; e2e_10 covers sessions: true
+            assert c.get("/v1/sessions").status_code == 403
+            return
         sessions = c.get("/v1/sessions").json()
         assert validate("SessionList", sessions) == []
         assert tid in {s["thread_id"] for s in sessions["sessions"]}
